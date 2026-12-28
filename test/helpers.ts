@@ -14,6 +14,9 @@ export class FakeGoogle {
   calls: string[] = []
   expireToken = false
   #id = 0
+  /** What Gemini was sent, and what it answers with next. */
+  asked: any[] = []
+  answer: { status?: number; json?: unknown; raw?: unknown } = {}
 
   put(event: any) {
     const full = { id: `g${++this.#id}`, status: 'confirmed', ...event }
@@ -25,6 +28,11 @@ export class FakeGoogle {
     const url = new URL(String(input))
     const method = init.method ?? 'GET'
     if (url.hostname === 'api.open-meteo.com') return json({}, 500)
+    if (url.hostname === 'generativelanguage.googleapis.com') {
+      this.asked.push({ headers: init.headers, ...JSON.parse(init.body) })
+      const { status = 200, json: data, raw } = this.answer
+      return json(raw ?? { status: 'completed', steps: [{ type: 'thought' }, { type: 'model_output', content: [{ type: 'text', text: JSON.stringify(data) }] }] }, status)
+    }
     if (url.pathname === '/token') {
       return json({ access_token: 'at', refresh_token: 'refresh-secret', expires_in: 3600, scope: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly' })
     }
@@ -52,16 +60,18 @@ export class FakeGoogle {
   }) as typeof fetch
 }
 
-export async function hub(t: TestContext, at = '2027-03-10T09:00:00Z') {
+export async function hub(t: TestContext, at = '2027-03-10T09:00:00Z', gemini: { apiKey: string; model: string } | null = { apiKey: 'gemini-key', model: 'test-model' }) {
   const dataDir = mkdtempSync(join(tmpdir(), 'family-dash-'))
   const google = new FakeGoogle()
   const time = { now: new Date(at) }
   const { app, db, calendar } = await createApp({
     config: {
       host: '127.0.0.1', port: 0, dataDir, publicUrl: 'http://localhost', trustProxy: 'loopback', secretKey: Buffer.alloc(32, 7),
+      gemini,
       google: { clientId: 'id', clientSecret: 'secret', redirectUri: 'http://localhost/api/google/callback' },
     },
     setupCode: 'SETUPCODE1', now: () => time.now, fetcher: google.fetch,
+    pageFetcher: async (url) => `<html><nav>Menu</nav><p>Page at ${url}</p><li>2 eggs</li></html>`,
   })
   t.after(async () => { await app.close(); rmSync(dataDir, { recursive: true }) })
 

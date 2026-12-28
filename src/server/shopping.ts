@@ -18,6 +18,9 @@ export function addItems(ctx: Ctx, text: string, storeId: string | null, memberI
 export const addIngredients = (ctx: Ctx, lines: string[], memberId: string | null = null): string[] =>
   lines.map((line) => put(ctx, parseIngredient(line), null, memberId, addQty))
 
+/** Puts one thing on the list, unless it is there already. Call inside a transaction. */
+export const addOne = (ctx: Ctx, name: string, memberId: string | null) => put(ctx, { name, qty: '' }, null, memberId, (old) => old)
+
 /** Call inside a transaction. Uses the shop called Pharmacy if there still is one. */
 export function addToPharmacy(ctx: Ctx, name: string, memberId: string | null): void {
   const store = ctx.db.get("SELECT id FROM stores WHERE name LIKE '%pharmacy%' OR name LIKE '%chemist%' ORDER BY sort")?.id ?? null

@@ -14,7 +14,7 @@ const TABLES: Record<string, string> = {
   events: 'SELECT * FROM events', stores: 'SELECT * FROM stores', shopping_items: 'SELECT * FROM shopping_items',
   shopping_history: 'SELECT * FROM shopping_history', tasks: 'SELECT * FROM tasks', subtasks: 'SELECT * FROM subtasks',
   chores: 'SELECT * FROM chores', chore_log: 'SELECT * FROM chore_log', notes: 'SELECT * FROM notes',
-  countdowns: 'SELECT * FROM countdowns', dinners: 'SELECT * FROM dinners', recipes: 'SELECT * FROM recipes',
+  countdowns: 'SELECT * FROM countdowns', dinners: 'SELECT * FROM dinners', recipes: 'SELECT * FROM recipes', pantry: 'SELECT * FROM pantry',
   medicines: 'SELECT * FROM medicines', doses: 'SELECT * FROM doses',
 }
 

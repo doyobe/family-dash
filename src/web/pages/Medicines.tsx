@@ -6,7 +6,7 @@ import { hasLimits, ingredientsOf, listOf, nextAllowed, problemWith } from '../.
 import { nameKey } from '../../shared/shopping.ts'
 import type { Dose, Medicine, MedicinesData, Stock } from '../../shared/types.ts'
 import { act, api, refresh, toast, useMedicines, useMembers } from '../api.ts'
-import { Check, Danger, Dialog, Field, Form, IconButton, Loading, MemberSelect, Panel, Who, day, relativeDay, useNow, useSession } from '../ui.tsx'
+import { Check, Danger, Dialog, Field, Form, IconButton, Loading, MemberSelect, Panel, STOCK_NAMES, Who, day, relativeDay, useNow, useSession } from '../ui.tsx'
 
 const HOUR = 3_600_000
 const when = (ms: number | string, now: DateTime) => {
@@ -71,8 +71,6 @@ export function MedicinesToday() {
     </Panel>
   )
 }
-
-const STOCK_NAMES: [Stock, string][] = [['in', 'In stock'], ['low', 'Running low'], ['out', 'Out']]
 
 export function MedicinesPage() {
   const { isAdult } = useSession()

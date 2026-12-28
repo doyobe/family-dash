@@ -1,7 +1,7 @@
 import { DateTime } from 'luxon'
 import { X } from 'lucide-react'
 import { type CSSProperties, type ReactNode, createContext, useContext, useEffect, useId, useRef, useState } from 'react'
-import type { CalEvent, Member, Settings } from '../shared/types.ts'
+import type { CalEvent, Member, Settings, Stock } from '../shared/types.ts'
 import { useMembers } from './api.ts'
 
 export const Session = createContext<{ me: Member; settings: Settings } | null>(null)
@@ -16,6 +16,8 @@ export function useNow(): DateTime {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(t) }, [])
   return DateTime.fromMillis(now, { zone }).setLocale('en-GB')
 }
+
+export const STOCK_NAMES: [Stock, string][] = [['in', 'In stock'], ['low', 'Running low'], ['out', 'Out']]
 
 export const day = (iso: string) => DateTime.fromISO(iso, { zone: 'utc' }).setLocale('en-GB')
 export function relativeDay(date: string, today: string): string {
@@ -73,7 +75,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 }
 
 /** A form that shows its own errors and cannot be sent twice. */
-export function Form({ onSave, submit, children, extra }: { onSave: () => Promise<unknown>; submit: string; children: ReactNode; extra?: ReactNode }) {
+export function Form({ onSave, submit, busyText = 'Saving…', children, extra }: { onSave: () => Promise<unknown>; submit: string; busyText?: string; children: ReactNode; extra?: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   return (
@@ -86,7 +88,7 @@ export function Form({ onSave, submit, children, extra }: { onSave: () => Promis
     }}>
       {children}
       {error && <p className="error" role="alert">{error}</p>}
-      <footer>{extra}<button className="primary" disabled={busy}>{busy ? 'Saving…' : submit}</button></footer>
+      <footer>{extra}<button className="primary" disabled={busy}>{busy ? busyText : submit}</button></footer>
     </form>
   )
 }

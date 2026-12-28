@@ -195,6 +195,16 @@ h3 { margin: 0 0 .3rem; font-size: 1rem; }
 .bullets { padding-left: 1.2rem; list-style: disc; }
 input[type=search] { margin-bottom: .4rem; }
 
+/* Suggestions */
+.spaced { gap: .5rem; }
+summary::before { content: ''; width: .5em; height: .5em; margin-right: .6em; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+[open] > summary::before { transform: rotate(45deg); }
+.idea { display: grid; gap: .3rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+.idea details { margin: 0; }
+.idea .group { justify-content: space-between; }
+.adder select { width: auto; flex: none; }
+input[type=file] { padding: .55rem; }
+
 /* Medicines */
 .doses + .hint { margin-top: .6rem; }
 .doses strong { font-weight: 650; }
@@ -246,6 +256,7 @@ dialog ol.long { padding-left: 1.3rem; list-style: decimal; white-space: normal;
   .now h1 time { font-size: 5rem; }
   .plans { grid-row: span 2; }
   .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .columns.three { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
   .columns .wide { grid-column: 1 / -1; }
   .split { grid-template-columns: minmax(0, 1fr) 17rem; }
   .month > button { min-height: 104px; flex-flow: column nowrap; align-items: stretch; justify-content: flex-start; }

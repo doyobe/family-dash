@@ -53,12 +53,13 @@ export function registerMeals(ctx: Ctx): void {
 
   app.get('/api/recipes', { config: { access: 'view' } }, async (): Promise<Recipe[]> =>
     db.all('SELECT * FROM recipes ORDER BY title COLLATE NOCASE').map((r) => ({
-      id: r.id, title: r.title, url: r.url, ingredients: r.ingredients.split('\n').filter(Boolean), method: r.method, prep: r.prep,
+      id: r.id, title: r.title, url: r.url, ingredients: r.ingredients.split('\n').filter(Boolean), method: r.method, prep: r.prep, minutes: r.minutes,
     })))
 
   const zRecipe = z.object({
     title: zText(120), url: zUrl, ingredients: z.array(z.string().trim().max(200)).max(100).default([]),
     method: z.string().trim().max(20_000).default(''), prep: zNotes.max(500).default(''),
+    minutes: z.number().int().min(1).max(2880).nullable().default(null),
   }).transform((r) => ({ ...r, ingredients: r.ingredients.map((i) => i.replace(/\s+/g, ' ')).filter(Boolean).join('\n') }))
 
   app.post('/api/recipes', async (req) => {
@@ -66,6 +67,20 @@ export function registerMeals(ctx: Ctx): void {
     db.insert('recipes', { id, ...zRecipe.parse(req.body) })
     hub.publish('meals')
     return { id }
+  })
+  /** Saves a set of approved suggestions: each becomes a recipe and that day's dinner. All or nothing. */
+  app.post('/api/dinners/plan', async (req) => {
+    const { meals } = z.object({ meals: z.array(z.object({ date: zDate, recipe: zRecipe })).min(1).max(7) }).parse(req.body)
+    db.tx(() => {
+      for (const { date, recipe } of meals) {
+        const id = newId()
+        db.insert('recipes', { id, ...recipe })
+        db.run('INSERT OR REPLACE INTO dinners (date, title, prep, recipe_id) VALUES (?, ?, ?, ?)', date, recipe.title, recipe.prep, id)
+      }
+    })
+    hub.publish('meals')
+    hub.publish('home')
+    return { ok: true }
   })
   app.put('/api/recipes/:id', async (req) => {
     if (!db.update('recipes', idOf(req.params), zRecipe.parse(req.body))) throw notFound()

@@ -1,4 +1,4 @@
-import { CalendarDays, Ellipsis, House, ListChecks, Pill, Plus, Settings as Cog, ShoppingBasket, UtensilsCrossed, WifiOff } from 'lucide-react'
+import { CalendarDays, Ellipsis, House, ListChecks, Package, Pill, Plus, Settings as Cog, ShoppingBasket, UtensilsCrossed, WifiOff } from 'lucide-react'
 import { type MouseEvent, type ReactNode, useEffect, useState } from 'react'
 import { go, listen, online, toastStore, useAuth, usePath } from './api.ts'
 import { QuickAdd } from './QuickAdd.tsx'
@@ -7,6 +7,7 @@ import { Login, Profiles, Setup } from './pages/SignIn.tsx'
 import { CalendarPage } from './pages/Calendar.tsx'
 import { MealsPage } from './pages/Meals.tsx'
 import { MedicinesPage } from './pages/Medicines.tsx'
+import { PantryPage } from './pages/Pantry.tsx'
 import { SettingsPage } from './pages/Settings.tsx'
 import { ShoppingPage } from './pages/Shopping.tsx'
 import { TasksPage } from './pages/Tasks.tsx'
@@ -33,6 +34,7 @@ function NavLink({ to, className, also = [], children }: { to: string; className
 
 /** What does not fit along the bottom of a phone. Bigger screens list these in the sidebar. */
 const MORE = [
+  { path: '/pantry', name: 'Pantry', icon: Package, page: PantryPage, adultsOnly: false },
   { path: '/medicines', name: 'Medicines', icon: Pill, page: MedicinesPage, adultsOnly: true },
   { path: '/settings', name: 'Settings', icon: Cog, page: SettingsPage, adultsOnly: false },
 ]

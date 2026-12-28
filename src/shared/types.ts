@@ -10,7 +10,7 @@ export const FREQS = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const
 export type Freq = (typeof FREQS)[number]
 
 /** Data areas. The server announces the area that changed; screens re-fetch it. */
-export const TOPICS = ['members', 'settings', 'calendar', 'shopping', 'tasks', 'home', 'meals', 'medicines'] as const
+export const TOPICS = ['members', 'settings', 'calendar', 'shopping', 'tasks', 'home', 'meals', 'medicines', 'pantry'] as const
 export type Topic = (typeof TOPICS)[number]
 
 export const MEMBER_COLOURS = [
@@ -84,10 +84,16 @@ export interface Dinner {
   /** Its ingredients have been put on the shopping list. */
   shopped: boolean
 }
-export interface Recipe { id: string; title: string; url: string; ingredients: string[]; method: string; prep: string }
+export interface RecipeDraft { title: string; url: string; ingredients: string[]; method: string; prep: string; minutes: number | null }
+export interface Recipe extends RecipeDraft { id: string }
+export interface MealIdea extends RecipeDraft { uses: string[] }
+export interface GeminiInfo { configured: boolean; rules: string }
 
 export const STOCK = ['in', 'low', 'out'] as const
 export type Stock = (typeof STOCK)[number]
+export const PLACES = ['fridge', 'freezer', 'cupboard'] as const
+export type Place = (typeof PLACES)[number]
+export interface PantryItem { id: string; name: string; place: Place; stock: Stock }
 export interface Medicine {
   id: string; name: string
   /** As typed, and it can name several. See ingredientsOf. */

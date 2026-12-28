@@ -4,6 +4,7 @@ import cookie from '@fastify/cookie'
 import fastifyStatic from '@fastify/static'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { ZodError } from 'zod'
+import { registerAssistant } from './assistant.ts'
 import { registerAuth } from './auth.ts'
 import { registerBackup } from './backup.ts'
 import { CalendarService, registerCalendar } from './calendar.ts'
@@ -13,6 +14,8 @@ import { Db } from './db.ts'
 import { registerHome } from './home.ts'
 import { registerMeals } from './meals.ts'
 import { registerMedicines } from './medicines.ts'
+import type { fetchPage } from './page.ts'
+import { registerPantry } from './pantry.ts'
 import { Hub } from './realtime.ts'
 import { registerShopping } from './shopping.ts'
 import { registerTasks } from './tasks.ts'
@@ -22,9 +25,9 @@ const CSP = [
   "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
 ].join('; ')
 
-export interface AppOptions { config: Config; setupCode: string; now?: () => Date; fetcher?: typeof fetch; log?: boolean }
+export interface AppOptions { config: Config; setupCode: string; now?: () => Date; fetcher?: typeof fetch; pageFetcher?: typeof fetchPage; log?: boolean }
 
-export async function createApp({ config, setupCode, now = () => new Date(), fetcher = fetch, log = false }: AppOptions) {
+export async function createApp({ config, setupCode, now = () => new Date(), fetcher = fetch, pageFetcher, log = false }: AppOptions) {
   // Per-request logs stay off so sign-in codes in URLs are never written down.
   const app: FastifyInstance = Fastify({ logger: log, disableRequestLogging: true, trustProxy: config.trustProxy, bodyLimit: 256 * 1024 })
   const db = new Db(join(config.dataDir, 'family.db'))
@@ -53,6 +56,8 @@ export async function createApp({ config, setupCode, now = () => new Date(), fet
   registerShopping(ctx)
   registerTasks(ctx)
   registerMeals(ctx)
+  registerPantry(ctx)
+  registerAssistant(ctx, fetcher, pageFetcher)
   registerMedicines(ctx)
   registerHome(ctx, fetcher)
   const backups = registerBackup(ctx)

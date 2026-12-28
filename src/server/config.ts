@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 export interface Config {
   host: string; port: number; dataDir: string; publicUrl: string
   google: { clientId: string; clientSecret: string; redirectUri: string } | null
+  gemini: { apiKey: string; model: string } | null
   /** Address or range of the HTTPS proxy, the only peer whose X-Forwarded headers are believed. */
   trustProxy: string
   /** Encrypts Google tokens at rest. */
@@ -20,6 +21,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     host: env.HOST || '127.0.0.1', port, dataDir, publicUrl, trustProxy: env.TRUST_PROXY || 'loopback',
     google: clientId && clientSecret ? { clientId, clientSecret, redirectUri: `${publicUrl}/api/google/callback` } : null,
+    gemini: env.GEMINI_API_KEY ? { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || 'gemini-3.8-flash' } : null,
     secretKey: loadKey(join(dataDir, 'secret.key')),
   }
 }

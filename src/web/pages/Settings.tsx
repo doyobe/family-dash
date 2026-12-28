@@ -212,7 +212,7 @@ function Password() {
   )
 }
 
-const TABLES = [['events', 'Events'], ['tasks', 'To-dos'], ['chores', 'Chores'], ['shopping_items', 'Shopping'], ['notes', 'Notes'], ['dinners', 'Dinners'], ['recipes', 'Recipes'], ['medicines', 'Medicines'], ['doses', 'Dose log'], ['countdowns', 'Countdowns']]
+const TABLES = [['events', 'Events'], ['tasks', 'To-dos'], ['chores', 'Chores'], ['shopping_items', 'Shopping'], ['notes', 'Notes'], ['dinners', 'Dinners'], ['recipes', 'Recipes'], ['pantry', 'Pantry'], ['medicines', 'Medicines'], ['doses', 'Dose log'], ['countdowns', 'Countdowns']]
 function Backups() {
   const backups = useAdmin<{ name: string; size: number }[]>('/api/backups')
   return (

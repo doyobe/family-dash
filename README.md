@@ -48,6 +48,25 @@ Notes and calendars marked "adults only" are hidden from children and guests. A 
 
 Save recipes with one ingredient on each line, then pick them for each day. **Shop for meals** puts the ingredients on the shopping list, added to whatever is already there, after you untick what you have.
 
+## Pantry
+
+List what is worth tracking under **Pantry**, such as freezer meat and staples. Marking something as running low adds it to the shopping list. When you shop for meals, anything in stock starts unticked.
+
+## Meal ideas from Gemini
+
+Optional, and for adult profiles only. With a key set up, **Meals** can plan dinners around your pantry and house rules, swap a meal, suggest dinners from a photo of the fridge, and import or adapt recipes. Everything is a draft until you approve it.
+
+1. Create a key at [Google AI Studio](https://aistudio.google.com) and turn on billing for it.
+2. Put it in `.env` as `GEMINI_API_KEY` and restart. Set `GEMINI_MODEL` to use a different model.
+
+Read [Google's terms](https://ai.google.dev/gemini-api/terms) before you do. As of December 2026 they say:
+
+- In the UK, EEA and Switzerland, apps may only use the paid service.
+- Users must be 18 or over, and apps must not be aimed at, or likely to be used by, under-18s. The hub keeps these features off child and guest profiles, but whether a family hub is allowed is for you to judge.
+- The API is meant for professional or business purposes, not consumer use.
+
+What is sent: pantry items, meal names and ingredients, house rules, and any recipe or photo you choose. Names, calendars, notes and medicines are never sent, so leave them out of the house rules too. The hub asks Google not to store requests, and does not keep the photos.
+
 ## Medicines
 
 For adults only. Add each medicine with its active ingredients and the limits printed on the packet. When you record a dose, the hub warns you if it is too soon or over the most allowed in 24 hours. Combined products can list several ingredients, such as "Paracetamol 500mg, caffeine 65mg". Medicines that share any ingredient are counted together for that ingredient, so list every one and spell it the same way each time. The form shows what a medicine will be counted as and which others share it.
@@ -79,5 +98,5 @@ Run `npm run dev:server` and `npm run dev:web` in two terminals, then open http:
 
 ## Still to build
 
-- **Phase 2:** pantry and freezer stock, repeat prescriptions, health and pet records.
+- **Phase 2:** repeat prescriptions, health and pet records.
 - **Phase 3:** documents, bills and renewals, home and vehicle maintenance, contacts, gift lists, reminders by push or email, kiosk mode with night dimming.

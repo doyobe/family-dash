@@ -1,17 +1,17 @@
 import { QueryClient, useQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
-import type { AuthState, CalEvent, CalendarInfo, Dinner, MedicinesData, Member, Recipe, ShoppingData, TasksData, Today, Topic } from '../shared/types.ts'
+import type { AuthState, CalEvent, CalendarInfo, Dinner, GeminiInfo, MedicinesData, Member, PantryItem, Recipe, ShoppingData, TasksData, Today, Topic } from '../shared/types.ts'
 
 export class ApiError extends Error {
   readonly status: number
   constructor(status: number, message: string) { super(message); this.status = status }
 }
 
-export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T = unknown>(method: string, path: string, body?: unknown, timeout = 30_000): Promise<T> {
   let res: Response
   try {
     res = await fetch(path, {
-      method, signal: AbortSignal.timeout(30_000),
+      method, signal: AbortSignal.timeout(timeout),
       headers: { 'x-family-dash': '1', ...(body !== undefined && { 'content-type': 'application/json' }) },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     })
@@ -48,6 +48,8 @@ export const useDinners = (from: string, to: string) =>
   useQuery({ queryKey: ['dinners', from, to], queryFn: load<Dinner[]>(`/api/dinners?from=${from}&to=${to}`), placeholderData: (old) => old })
 export const useRecipes = () => useQuery({ queryKey: ['recipes'], queryFn: load<Recipe[]>('/api/recipes') })
 export const useMedicines = () => useQuery({ queryKey: ['medicines'], queryFn: load<MedicinesData>('/api/medicines') })
+export const usePantry = () => useQuery({ queryKey: ['pantry'], queryFn: load<PantryItem[]>('/api/pantry') })
+export const useGemini = (enabled = true) => useQuery({ queryKey: ['gemini'], queryFn: load<GeminiInfo>('/api/gemini'), enabled })
 /** Settings-only data, re-read whenever that section opens. */
 export const useAdmin = <T>(path: string) => useQuery({ queryKey: ['admin', path], queryFn: load<T>(path), staleTime: 0 })
 
@@ -55,7 +57,7 @@ export const useAdmin = <T>(path: string) => useQuery({ queryKey: ['admin', path
 
 const AFFECTS: Record<Topic, string[]> = {
   members: ['members', 'auth', 'today'], settings: ['auth'], calendar: ['calendar', 'today', 'admin'],
-  shopping: ['shopping'], tasks: ['tasks', 'today'], home: ['today', 'dinners'], meals: ['recipes', 'dinners', 'today'], medicines: ['medicines'],
+  shopping: ['shopping'], tasks: ['tasks', 'today'], home: ['today', 'dinners'], meals: ['recipes', 'dinners', 'today'], medicines: ['medicines'], pantry: ['pantry'],
 }
 const waiting = new Set<string>()
 let acting = 0

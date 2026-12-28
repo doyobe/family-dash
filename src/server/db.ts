@@ -99,6 +99,9 @@ CREATE INDEX doses_at ON doses (at);
 UPDATE doses SET ingredient = replace(replace(replace(replace(ingredient, ' and ', char(10)), ', ', char(10)), ' + ', char(10)), ' & ', char(10))
   WHERE ingredient <> lower(name);
 ALTER TABLE doses RENAME COLUMN ingredient TO ingredients;
+`, `
+CREATE TABLE pantry (id TEXT PRIMARY KEY, name TEXT NOT NULL, place TEXT NOT NULL, stock TEXT NOT NULL DEFAULT 'in') STRICT;
+ALTER TABLE recipes ADD COLUMN minutes INTEGER;
 `]
 
 export type Row = Record<string, any>

@@ -1,0 +1,93 @@
+// Types shared by the server and the web app.
+
+export const ROLES = ['adult', 'child', 'guest'] as const
+export type Role = (typeof ROLES)[number]
+
+export const CATEGORIES = ['family', 'work', 'school', 'other'] as const
+export type Category = (typeof CATEGORIES)[number]
+
+export const FREQS = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const
+export type Freq = (typeof FREQS)[number]
+
+/** Data areas. The server announces the area that changed; screens re-fetch it. */
+export const TOPICS = ['members', 'settings', 'calendar', 'shopping', 'tasks', 'home'] as const
+export type Topic = (typeof TOPICS)[number]
+
+export const MEMBER_COLOURS = [
+  '#d6453d', '#2f6fde', '#1f8f5f', '#b0409c', '#d97a06', '#0f8a9d', '#7257d6', '#7a6a1f',
+] as const
+
+export interface Member { id: string; name: string; colour: string; role: Role; hasPin: boolean }
+
+export interface Settings { householdName: string; timezone: string; place: string | null; lat: number | null; lon: number | null }
+
+export type AuthState =
+  | { state: 'setup' }
+  | { state: 'login' }
+  | { state: 'profile'; members: Member[] }
+  | { state: 'ready'; me: Member; settings: Settings }
+
+export interface CalendarInfo {
+  id: string; name: string; source: 'local' | 'google'; accountId: string | null; memberId: string | null
+  category: Category; adultsOnly: boolean; writable: boolean; enabled: boolean
+  syncedAt: string | null; lastError: string | null
+}
+
+export interface GoogleAccount { id: string; email: string; lastError: string | null }
+
+export interface CalEvent {
+  id: string
+  calendarId: string
+  title: string
+  location: string
+  notes: string
+  allDay: boolean
+  /** Timed: UTC ISO instant. All-day: YYYY-MM-DD, with an exclusive end. */
+  start: string
+  end: string
+  memberId: string | null
+  category: Category
+  source: 'local' | 'google'
+  recurring: boolean
+  /** Date of this occurrence, for repeating events held in the hub. */
+  occurrence: string | null
+  editable: boolean
+  /** Overlaps another timed event belonging to the same person. */
+  clash: boolean
+}
+
+export interface Repeat { freq: Freq; interval: number; until?: string | null }
+
+export interface ShoppingItem { id: string; storeId: string; name: string; qty: string; aisle: string; checked: boolean; addedBy: string | null }
+export interface Store { id: string; name: string }
+export interface Suggestion { name: string; aisle: string; storeId: string }
+export interface ShoppingData { stores: Store[]; items: ShoppingItem[]; suggestions: Suggestion[] }
+
+export interface Subtask { id: string; title: string; done: boolean }
+export interface Task {
+  id: string; title: string; notes: string; assigneeId: string | null; due: string | null
+  priority: boolean; doneAt: string | null; subtasks: Subtask[]
+}
+export interface Chore {
+  id: string; title: string; freq: Freq; interval: number; nextDue: string
+  /** Who takes turns, in order. Empty means anyone. */
+  rotation: string[]
+  assigneeId: string | null
+  lastDone: { at: string; by: string | null } | null
+}
+export interface TasksData { today: string; tasks: Task[]; chores: Chore[] }
+
+export interface Note { id: string; body: string; adultsOnly: boolean; expiresOn: string | null; createdBy: string | null }
+export interface Countdown { id: string; title: string; date: string; yearly: boolean; nextDate: string; days: number }
+export interface Dinner { date: string; title: string; prep: string; recipeUrl: string }
+
+export interface WeatherHour { time: string; temp: number; rain: number; code: number }
+export interface Weather { place: string; temp: number; code: number; high: number; low: number; hours: WeatherHour[]; fetchedAt: string }
+
+export interface Today {
+  date: string; events: CalEvent[]; tasks: Task[]; chores: Chore[]
+  dinner: Dinner | null; notes: Note[]; countdowns: Countdown[]; weather: Weather | null
+}
+
+export interface Device { id: string; label: string; lastSeen: string; memberId: string | null; current: boolean }
+export interface ApiToken { id: string; label: string; memberId: string; lastUsed: string | null }

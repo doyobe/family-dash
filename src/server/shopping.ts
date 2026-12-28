@@ -1,0 +1,94 @@
+import { z } from 'zod'
+import { AISLES, guessAisle, nameKey, parseItem, splitItems } from '../shared/shopping.ts'
+import type { ShoppingData } from '../shared/types.ts'
+import { type Ctx, HttpError, idOf, notFound, zText } from './context.ts'
+import { type Row, newId } from './db.ts'
+
+/** Adds one or more items ("milk, 2x bread"). An item already on the list is updated, not repeated. */
+export function addItems({ db, hub, now }: Ctx, text: string, storeId: string | null, memberId: string | null): string[] {
+  const names = splitItems(text).slice(0, 50)
+  if (!names.length) throw new HttpError(400, 'Type something to add')
+  const defaultStore = db.get('SELECT id FROM stores ORDER BY sort, name')!.id as string
+  if (storeId && !db.get('SELECT 1 FROM stores WHERE id = ?', storeId)) throw notFound()
+  const added = db.tx(() => names.map((raw) => {
+    const { name, qty } = parseItem(raw.slice(0, 200))
+    const key = nameKey(name)
+    const known = db.get('SELECT * FROM shopping_history WHERE name_key = ?', key)
+    const store = storeId ?? known?.store_id ?? defaultStore
+    const aisle = known?.aisle ?? guessAisle(name)
+    const open = db.all('SELECT id, name FROM shopping_items WHERE store_id = ? AND checked_at IS NULL', store).find((i) => nameKey(i.name) === key)
+    if (open) {
+      if (qty) db.update('shopping_items', open.id, { qty })
+    } else {
+      db.insert('shopping_items', { id: newId(), store_id: store, name, qty, aisle, added_by: memberId, created_at: now().toISOString() })
+      db.run(`INSERT INTO shopping_history VALUES (?, ?, ?, ?, 1) ON CONFLICT (name_key) DO UPDATE SET
+        name = excluded.name, store_id = excluded.store_id, times = times + 1`, key, name, aisle, store)
+    }
+    return name
+  }))
+  hub.publish('shopping')
+  return added
+}
+
+export function registerShopping(ctx: Ctx): void {
+  const { app, db, hub, now } = ctx
+
+  app.get('/api/shopping', { config: { access: 'view' } }, async (): Promise<ShoppingData> => ({
+    stores: db.all('SELECT id, name FROM stores ORDER BY sort, name') as Row[] as ShoppingData['stores'],
+    items: db.all('SELECT * FROM shopping_items ORDER BY created_at, name').map((r) => ({
+      id: r.id, storeId: r.store_id, name: r.name, qty: r.qty, aisle: r.aisle, checked: !!r.checked_at, addedBy: r.added_by,
+    })),
+    suggestions: db.all('SELECT name, aisle, store_id FROM shopping_history ORDER BY times DESC, name LIMIT 200')
+      .map((r) => ({ name: r.name, aisle: r.aisle, storeId: r.store_id })),
+  }))
+
+  app.post('/api/shopping', { config: { access: 'contribute' } }, async (req) => {
+    const { text, storeId } = z.object({ text: zText(2000), storeId: z.string().nullable().default(null) }).parse(req.body)
+    return { added: addItems(ctx, text, storeId, req.session!.memberId) }
+  })
+
+  app.patch('/api/shopping/:id', { config: { access: 'contribute' } }, async (req) => {
+    const id = idOf(req.params)
+    const body = z.object({ name: zText(), qty: z.string().trim().max(40), aisle: z.enum(AISLES), checked: z.boolean() }).partial().parse(req.body)
+    db.tx(() => {
+      const found = db.update('shopping_items', id, {
+        name: body.name, qty: body.qty, aisle: body.aisle,
+        checked_at: body.checked === undefined ? undefined : body.checked ? now().toISOString() : null,
+      })
+      if (!found) throw notFound()
+      // Remember a corrected aisle for next time.
+      if (body.aisle) {
+        const item = db.get('SELECT * FROM shopping_items WHERE id = ?', id)!
+        db.run('INSERT INTO shopping_history VALUES (?, ?, ?, ?, 1) ON CONFLICT (name_key) DO UPDATE SET aisle = excluded.aisle', nameKey(item.name), item.name, item.aisle, item.store_id)
+      }
+    })
+    hub.publish('shopping')
+    return { ok: true }
+  })
+
+  app.delete('/api/shopping/:id', { config: { access: 'contribute' } }, async (req) => {
+    if (!db.run('DELETE FROM shopping_items WHERE id = ?', idOf(req.params))) throw notFound()
+    hub.publish('shopping')
+    return { ok: true }
+  })
+  app.post('/api/shopping/clear', { config: { access: 'contribute' } }, async (req) => {
+    const { storeId } = z.object({ storeId: z.string() }).parse(req.body)
+    db.run('DELETE FROM shopping_items WHERE store_id = ? AND checked_at IS NOT NULL', storeId)
+    hub.publish('shopping')
+    return { ok: true }
+  })
+
+  app.post('/api/stores', async (req) => {
+    const { name } = z.object({ name: zText(40) }).parse(req.body)
+    const id = newId()
+    db.insert('stores', { id, name, sort: db.get('SELECT coalesce(max(sort), 0) + 1 n FROM stores')!.n })
+    hub.publish('shopping')
+    return { id }
+  })
+  app.delete('/api/stores/:id', async (req) => {
+    if (db.get('SELECT count(*) n FROM stores')!.n === 1) throw new HttpError(400, 'Keep at least one shop')
+    if (!db.run('DELETE FROM stores WHERE id = ?', idOf(req.params))) throw notFound()
+    hub.publish('shopping')
+    return { ok: true }
+  })
+}

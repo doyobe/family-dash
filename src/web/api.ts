@@ -1,6 +1,6 @@
 import { QueryClient, useQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
-import type { AuthState, CalEvent, CalendarInfo, Member, ShoppingData, TasksData, Today, Topic } from '../shared/types.ts'
+import type { AuthState, CalEvent, CalendarInfo, Dinner, Member, Recipe, ShoppingData, TasksData, Today, Topic } from '../shared/types.ts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -44,6 +44,9 @@ export const useTasks = () => useQuery({ queryKey: ['tasks'], queryFn: load<Task
 export const useCalendars = () => useQuery({ queryKey: ['calendar', 'list'], queryFn: load<CalendarInfo[]>('/api/calendars') })
 export const useEvents = (from: string, to: string) =>
   useQuery({ queryKey: ['calendar', from, to], queryFn: load<CalEvent[]>(`/api/events?from=${from}&to=${to}`), placeholderData: (old) => old })
+export const useDinners = (from: string, to: string) =>
+  useQuery({ queryKey: ['dinners', from, to], queryFn: load<Dinner[]>(`/api/dinners?from=${from}&to=${to}`), placeholderData: (old) => old })
+export const useRecipes = () => useQuery({ queryKey: ['recipes'], queryFn: load<Recipe[]>('/api/recipes') })
 /** Settings-only data, re-read whenever that section opens. */
 export const useAdmin = <T>(path: string) => useQuery({ queryKey: ['admin', path], queryFn: load<T>(path), staleTime: 0 })
 
@@ -51,7 +54,7 @@ export const useAdmin = <T>(path: string) => useQuery({ queryKey: ['admin', path
 
 const AFFECTS: Record<Topic, string[]> = {
   members: ['members', 'auth', 'today'], settings: ['auth'], calendar: ['calendar', 'today', 'admin'],
-  shopping: ['shopping'], tasks: ['tasks', 'today'], home: ['today'],
+  shopping: ['shopping'], tasks: ['tasks', 'today'], home: ['today', 'dinners'], meals: ['recipes', 'dinners', 'today'],
 }
 const waiting = new Set<string>()
 let acting = 0

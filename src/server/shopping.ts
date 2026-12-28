@@ -1,33 +1,37 @@
 import { z } from 'zod'
-import { AISLES, guessAisle, nameKey, parseItem, splitItems } from '../shared/shopping.ts'
+import { AISLES, addQty, guessAisle, nameKey, parseIngredient, parseItem, sameItem, splitItems } from '../shared/shopping.ts'
 import type { ShoppingData } from '../shared/types.ts'
 import { type Ctx, HttpError, idOf, notFound, zText } from './context.ts'
 import { type Row, newId } from './db.ts'
 
 /** Adds one or more items ("milk, 2x bread"). An item already on the list is updated, not repeated. */
-export function addItems({ db, hub, now }: Ctx, text: string, storeId: string | null, memberId: string | null): string[] {
-  const names = splitItems(text).slice(0, 50)
-  if (!names.length) throw new HttpError(400, 'Type something to add')
-  const defaultStore = db.get('SELECT id FROM stores ORDER BY sort, name')!.id as string
-  if (storeId && !db.get('SELECT 1 FROM stores WHERE id = ?', storeId)) throw notFound()
-  const added = db.tx(() => names.map((raw) => {
-    const { name, qty } = parseItem(raw.slice(0, 200))
-    const key = nameKey(name)
-    const known = db.get('SELECT * FROM shopping_history WHERE name_key = ?', key)
-    const store = storeId ?? known?.store_id ?? defaultStore
-    const aisle = known?.aisle ?? guessAisle(name)
-    const open = db.all('SELECT id, name FROM shopping_items WHERE store_id = ? AND checked_at IS NULL', store).find((i) => nameKey(i.name) === key)
-    if (open) {
-      if (qty) db.update('shopping_items', open.id, { qty })
-    } else {
-      db.insert('shopping_items', { id: newId(), store_id: store, name, qty, aisle, added_by: memberId, created_at: now().toISOString() })
-      db.run(`INSERT INTO shopping_history VALUES (?, ?, ?, ?, 1) ON CONFLICT (name_key) DO UPDATE SET
-        name = excluded.name, store_id = excluded.store_id, times = times + 1`, key, name, aisle, store)
-    }
-    return name
-  }))
-  hub.publish('shopping')
+export function addItems(ctx: Ctx, text: string, storeId: string | null, memberId: string | null): string[] {
+  const items = splitItems(text).slice(0, 50).map((raw) => parseItem(raw.slice(0, 200)))
+  if (!items.length) throw new HttpError(400, 'Type something to add')
+  if (storeId && !ctx.db.get('SELECT 1 FROM stores WHERE id = ?', storeId)) throw notFound()
+  const added = ctx.db.tx(() => items.map((item) => put(ctx, item, storeId, memberId, (_old, qty) => qty)))
+  ctx.hub.publish('shopping')
   return added
+}
+
+/** Adds recipe lines on top of what is already on the list. Call inside a transaction. */
+export const addIngredients = (ctx: Ctx, lines: string[], memberId: string | null = null): string[] =>
+  lines.map((line) => put(ctx, parseIngredient(line), null, memberId, addQty))
+
+function put({ db, now }: Ctx, { name, qty }: { name: string; qty: string }, storeId: string | null, memberId: string | null, merge: (old: string, qty: string) => string): string {
+  const key = nameKey(name)
+  const known = db.get('SELECT * FROM shopping_history WHERE name_key = ?', key)
+  const store: string = storeId ?? known?.store_id ?? db.get('SELECT id FROM stores ORDER BY sort, name')!.id
+  const aisle = known?.aisle ?? guessAisle(name)
+  const open = db.all('SELECT id, name, qty FROM shopping_items WHERE store_id = ? AND checked_at IS NULL', store).find((i) => sameItem(i.name, name))
+  if (open) {
+    if (qty) db.update('shopping_items', open.id, { qty: merge(open.qty, qty) })
+  } else {
+    db.insert('shopping_items', { id: newId(), store_id: store, name, qty, aisle, added_by: memberId, created_at: now().toISOString() })
+    db.run(`INSERT INTO shopping_history VALUES (?, ?, ?, ?, 1) ON CONFLICT (name_key) DO UPDATE SET
+      name = excluded.name, store_id = excluded.store_id, times = times + 1`, key, name, aisle, store)
+  }
+  return name
 }
 
 export function registerShopping(ctx: Ctx): void {

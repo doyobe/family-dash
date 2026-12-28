@@ -70,7 +70,7 @@ form footer > :not(.primary) { margin-right: auto; }
 
 /* Frame */
 nav { position: fixed; z-index: 2; inset: auto 0 0; display: flex; padding-bottom: env(safe-area-inset-bottom); background: var(--panel); border-top: 2px solid var(--rim); }
-nav a { flex: 1; display: grid; justify-items: center; gap: 2px; padding: .5rem 0 .45rem; font-size: .75rem; font-weight: 600; color: var(--quiet); text-decoration: none; }
+nav a { flex: 1; min-width: 0; display: grid; justify-items: center; gap: 2px; padding: .5rem 0 .45rem; font-size: clamp(.66rem, 3.1vw, .75rem); font-weight: 600; color: var(--quiet); text-decoration: none; }
 nav a svg { width: 24px; height: 24px; }
 nav a[aria-current] { color: var(--ink); box-shadow: inset 0 4px var(--rim); }
 .house { display: none; }
@@ -172,6 +172,24 @@ summary { min-height: 44px; display: flex; align-items: center; cursor: pointer;
 .aisles { display: grid; gap: .75rem; }
 .trolley { background: none; border-color: var(--line); }
 aside h2 { margin-bottom: .7rem; }
+
+/* Meals */
+.rows.week > li > .date { flex: 0 0 6.5rem; }
+.rows.week > li > .meal { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.week .meal.quiet { font-weight: 400; }
+.week .meal small { display: block; }
+.week li { min-height: 60px; flex-wrap: nowrap; }
+.week .tonight { margin-inline: -.6rem; padding-inline: .6rem; border-radius: 10px; background: var(--dinner); color: var(--on-dinner); }
+.week .tonight :is(small, .quiet, .icon, .icon-link) { color: inherit; }
+.icon-link { min-width: 44px; min-height: 44px; display: grid; place-items: center; color: var(--quiet); }
+@media (max-width: 480px) {
+  .rows.week > li { flex-wrap: wrap; padding-block: .5rem; }
+  .rows.week > li > .date { flex-basis: 100%; }
+  .week .date small { display: inline; margin-left: .5rem; }
+}
+h3 { margin: 0 0 .3rem; font-size: 1rem; }
+.bullets { padding-left: 1.2rem; list-style: disc; }
+input[type=search] { margin-bottom: .4rem; }
 
 /* Settings */
 .settings .panel { display: grid; gap: .9rem; }

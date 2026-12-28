@@ -1,10 +1,11 @@
-import { CalendarDays, House, ListChecks, Plus, Settings as Cog, ShoppingBasket, WifiOff } from 'lucide-react'
+import { CalendarDays, House, ListChecks, Plus, Settings as Cog, ShoppingBasket, UtensilsCrossed, WifiOff } from 'lucide-react'
 import { type MouseEvent, type ReactNode, useEffect, useState } from 'react'
 import { go, listen, online, toastStore, useAuth, usePath } from './api.ts'
 import { QuickAdd } from './QuickAdd.tsx'
 import { Loading, Session, colour } from './ui.tsx'
 import { Login, Profiles, Setup } from './pages/SignIn.tsx'
 import { CalendarPage } from './pages/Calendar.tsx'
+import { MealsPage } from './pages/Meals.tsx'
 import { SettingsPage } from './pages/Settings.tsx'
 import { ShoppingPage } from './pages/Shopping.tsx'
 import { TasksPage } from './pages/Tasks.tsx'
@@ -13,6 +14,7 @@ import { TodayPage } from './pages/Today.tsx'
 const PAGES = [
   { path: '/', name: 'Today', icon: House, page: TodayPage },
   { path: '/calendar', name: 'Calendar', icon: CalendarDays, page: CalendarPage },
+  { path: '/meals', name: 'Meals', icon: UtensilsCrossed, page: MealsPage },
   { path: '/shopping', name: 'Shopping', icon: ShoppingBasket, page: ShoppingPage },
   { path: '/tasks', name: 'To-dos', icon: ListChecks, page: TasksPage },
 ]

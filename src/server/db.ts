@@ -74,6 +74,14 @@ CREATE TABLE dinners (date TEXT PRIMARY KEY, title TEXT NOT NULL, prep TEXT NOT 
 `, `
 -- Whose event it is, for events kept in the hub. Google events belong to whoever owns the calendar.
 ALTER TABLE events ADD COLUMN member_id TEXT REFERENCES members(id) ON DELETE SET NULL;
+`, `
+-- Ingredients are kept as one line each.
+CREATE TABLE recipes (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', ingredients TEXT NOT NULL DEFAULT '',
+  method TEXT NOT NULL DEFAULT '', prep TEXT NOT NULL DEFAULT ''
+) STRICT;
+ALTER TABLE dinners ADD COLUMN recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL;
+ALTER TABLE dinners ADD COLUMN shopped INTEGER NOT NULL DEFAULT 0;
 `]
 
 export type Row = Record<string, any>

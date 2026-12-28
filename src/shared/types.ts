@@ -10,7 +10,7 @@ export const FREQS = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const
 export type Freq = (typeof FREQS)[number]
 
 /** Data areas. The server announces the area that changed; screens re-fetch it. */
-export const TOPICS = ['members', 'settings', 'calendar', 'shopping', 'tasks', 'home'] as const
+export const TOPICS = ['members', 'settings', 'calendar', 'shopping', 'tasks', 'home', 'meals'] as const
 export type Topic = (typeof TOPICS)[number]
 
 export const MEMBER_COLOURS = [
@@ -79,7 +79,12 @@ export interface TasksData { today: string; tasks: Task[]; chores: Chore[] }
 
 export interface Note { id: string; body: string; adultsOnly: boolean; expiresOn: string | null; createdBy: string | null }
 export interface Countdown { id: string; title: string; date: string; yearly: boolean; nextDate: string; days: number }
-export interface Dinner { date: string; title: string; prep: string; recipeUrl: string }
+export interface Dinner {
+  date: string; title: string; prep: string; recipeUrl: string; recipeId: string | null
+  /** Its ingredients have been put on the shopping list. */
+  shopped: boolean
+}
+export interface Recipe { id: string; title: string; url: string; ingredients: string[]; method: string; prep: string }
 
 export interface WeatherHour { time: string; temp: number; rain: number; code: number }
 export interface Weather { place: string; temp: number; code: number; high: number; low: number; hours: WeatherHour[]; fetchedAt: string }

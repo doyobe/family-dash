@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { addDays, daysBetween, nextOccurrence, parseTaskText } from '../shared/dates.ts'
-import type { Countdown, Dinner, Note, Today } from '../shared/types.ts'
+import type { Countdown, Note, Today } from '../shared/types.ts'
 import { agenda } from './calendar.ts'
 import { type Ctx, HttpError, getSettings, idOf, notFound, today, zDate, zText } from './context.ts'
 import { flag, newId } from './db.ts'
+import { listDinners } from './meals.ts'
 import { addItems } from './shopping.ts'
 import { addTask, listChores, listTasks } from './tasks.ts'
 import { createWeather } from './weather.ts'
@@ -24,16 +25,11 @@ export function registerHome(ctx: Ctx, fetcher: typeof fetch): void {
     }).filter((c) => c.days >= 0).sort((a, b) => a.days - b.days)
   }
 
-  const dinner = (date: string): Dinner | null => {
-    const r = db.get('SELECT * FROM dinners WHERE date = ?', date)
-    return r ? { date: r.date, title: r.title, prep: r.prep, recipeUrl: r.recipe_url } : null
-  }
-
   app.get('/api/today', { config: { access: 'view' } }, async (req): Promise<Today> => {
     const adult = req.session!.role === 'adult'
     const date = today(ctx)
     return {
-      date, events: agenda(ctx, adult), dinner: dinner(date), notes: notes(adult), countdowns: countdowns(), weather: weather.current(),
+      date, events: agenda(ctx, adult), dinner: listDinners(db, date, addDays(date, 1))[0] ?? null, notes: notes(adult), countdowns: countdowns(), weather: weather.current(),
       tasks: listTasks(ctx).filter((t) => !t.doneAt && t.due && t.due <= date),
       chores: listChores(ctx).filter((c) => c.nextDue <= date),
     }
@@ -65,20 +61,6 @@ export function registerHome(ctx: Ctx, fetcher: typeof fetch): void {
   })
   app.delete('/api/countdowns/:id', async (req) => {
     if (!db.run('DELETE FROM countdowns WHERE id = ?', idOf(req.params))) throw notFound()
-    hub.publish('home')
-    return { ok: true }
-  })
-
-  app.put('/api/dinners/:date', async (req) => {
-    const date = z.object({ date: zDate }).parse(req.params).date
-    const body = z.object({
-      title: z.string().trim().max(120), prep: z.string().trim().max(500).default(''),
-      // http(s) only, because this becomes a link that people tap.
-      recipeUrl: z.union([z.literal(''), z.url({ protocol: /^https?$/, error: 'Enter a full web address starting with https://' })]).default(''),
-    }).parse(req.body)
-    if (body.title) {
-      db.run('INSERT INTO dinners VALUES (?, ?, ?, ?) ON CONFLICT (date) DO UPDATE SET title = excluded.title, prep = excluded.prep, recipe_url = excluded.recipe_url', date, body.title, body.prep, body.recipeUrl)
-    } else db.run('DELETE FROM dinners WHERE date = ?', date)
     hub.publish('home')
     return { ok: true }
   })

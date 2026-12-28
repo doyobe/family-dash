@@ -6,6 +6,7 @@ import type { CalEvent, Dinner, Note, Today, Weather } from '../../shared/types.
 import { act, api, go, refresh, toast, useToday } from '../api.ts'
 import { Check, Danger, Dialog, Field, Form, IconButton, Loading, Panel, clock, day, useNow, useSession } from '../ui.tsx'
 import { EventDialog, EventRow } from './EventDialog.tsx'
+import { DinnerDialog, RecipeView } from './Meals.tsx'
 import { ChoreRow, TaskRow } from './Tasks.tsx'
 
 const SKY: [upTo: number, label: string, icon: LucideIcon][] = [
@@ -14,7 +15,7 @@ const SKY: [upTo: number, label: string, icon: LucideIcon][] = [
 ]
 const sky = (code: number) => SKY.find(([upTo]) => code <= upTo) ?? SKY[2]!
 
-type Open = { kind: 'dinner' } | { kind: 'note'; note?: Note } | { kind: 'countdown' } | { kind: 'event'; event?: CalEvent } | null
+type Open = { kind: 'dinner' } | { kind: 'recipe'; id: string } | { kind: 'note'; note?: Note } | { kind: 'countdown' } | { kind: 'event'; event?: CalEvent } | null
 
 export function TodayPage() {
   const { data, error } = useToday()
@@ -35,7 +36,7 @@ export function TodayPage() {
         <WeatherStrip weather={data.weather} zone={zone} />
       </header>
 
-      <DinnerBanner dinner={data.dinner} onEdit={isAdult ? () => setOpen({ kind: 'dinner' }) : undefined} />
+      <DinnerBanner dinner={data.dinner} onRecipe={(id) => setOpen({ kind: 'recipe', id })} onEdit={isAdult ? () => setOpen({ kind: 'dinner' }) : undefined} />
 
       <Panel title="Today’s plans" className="plans" action={isAdult && <IconButton label="Add event" onClick={() => setOpen({ kind: 'event' })}><Plus /></IconButton>}>
         {!data.events.length && <p className="quiet">Nothing in the calendar today.</p>}
@@ -83,6 +84,7 @@ export function TodayPage() {
       </div>
 
       {open?.kind === 'dinner' && <DinnerDialog date={data.date} dinner={data.dinner} onClose={close} />}
+      {open?.kind === 'recipe' && <RecipeView id={open.id} onClose={close} />}
       {open?.kind === 'note' && <NoteDialog note={open.note} onClose={close} />}
       {open?.kind === 'countdown' && <CountdownDialog onClose={close} />}
       {open?.kind === 'event' && <EventDialog date={data.date} event={open.event} onClose={close} />}
@@ -119,7 +121,7 @@ function WeatherStrip({ weather, zone }: { weather: Weather | null; zone: string
   )
 }
 
-function DinnerBanner({ dinner, onEdit }: { dinner: Dinner | null; onEdit?: () => void }) {
+function DinnerBanner({ dinner, onRecipe, onEdit }: { dinner: Dinner | null; onRecipe: (id: string) => void; onEdit?: () => void }) {
   return (
     <section className="dinner" aria-label="Dinner">
       <div>
@@ -127,26 +129,9 @@ function DinnerBanner({ dinner, onEdit }: { dinner: Dinner | null; onEdit?: () =
         <p className={dinner ? 'dish' : 'dish none'}>{dinner?.title ?? 'Nothing decided yet'}</p>
         {dinner?.prep && <p className="prep">{dinner.prep}</p>}
       </div>
-      {dinner?.recipeUrl && <a href={dinner.recipeUrl} target="_blank" rel="noreferrer">Recipe <ExternalLink aria-hidden /></a>}
+      {dinner?.recipeId ? <button onClick={() => onRecipe(dinner.recipeId!)}>Recipe</button> : dinner?.recipeUrl && <a href={dinner.recipeUrl} target="_blank" rel="noreferrer">Recipe <ExternalLink aria-hidden /></a>}
       {onEdit && <button onClick={onEdit}>{dinner ? 'Change' : 'Choose dinner'}</button>}
     </section>
-  )
-}
-
-function DinnerDialog({ date, dinner, onClose }: { date: string; dinner: Dinner | null; onClose: () => void }) {
-  const [title, setTitle] = useState(dinner?.title ?? '')
-  const [prep, setPrep] = useState(dinner?.prep ?? '')
-  const [recipeUrl, setUrl] = useState(dinner?.recipeUrl ?? '')
-  const save = async (body: object) => { await api('PUT', `/api/dinners/${date}`, body); refresh('home'); onClose() }
-  return (
-    <Dialog title="Tonight’s dinner" onClose={onClose}>
-      <Form submit="Save" onSave={() => save({ title, prep, recipeUrl })}
-        extra={dinner && <button type="button" onClick={() => void act(['home'], () => save({ title: '' }))}>Clear dinner</button>}>
-        <Field label="Meal"><input autoFocus required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Fish pie" /></Field>
-        <Field label="Prep note"><input maxLength={500} value={prep} onChange={(e) => setPrep(e.target.value)} placeholder="Take the fish out of the freezer" /></Field>
-        <Field label="Recipe link"><input type="url" value={recipeUrl} onChange={(e) => setUrl(e.target.value)} placeholder="https://" /></Field>
-      </Form>
-    </Dialog>
   )
 }
 

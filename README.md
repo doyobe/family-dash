@@ -1,6 +1,6 @@
 # Family Dash
 
-A household hub for phones and a shared kitchen screen: today at a glance, calendars, shopping, to-dos and chores.
+A household hub for phones and a shared kitchen screen: today at a glance, calendars, meals, shopping, to-dos and chores.
 Your data stays in one SQLite database on your own computer.
 
 ## Start it
@@ -44,6 +44,10 @@ Changes made in the hub go to Google straight away. Changes made in Google appea
 
 Notes and calendars marked "adults only" are hidden from children and guests. A kitchen screen left on an adult profile shows them to everyone, so use a child or guest profile there.
 
+## Meals
+
+Save recipes with one ingredient on each line, then pick them for each day. **Shop for meals** puts the ingredients on the shopping list, added to whatever is already there, after you untick what you have.
+
 ## Siri and Shortcuts
 
 Make a key in **Settings → Siri and Shortcuts**; the hub then shows the steps. The same endpoint works from anything:
@@ -67,5 +71,5 @@ Run `npm run dev:server` and `npm run dev:web` in two terminals, then open http:
 
 ## Still to build
 
-- **Phase 2:** week meal planner and recipes that fill the shopping list, pantry and freezer stock, medicine log, prescriptions, medicine cabinet, health and pet records.
+- **Phase 2:** pantry and freezer stock, medicine log, prescriptions, medicine cabinet, health and pet records.
 - **Phase 3:** documents, bills and renewals, home and vehicle maintenance, contacts, gift lists, reminders by push or email, kiosk mode with night dimming.

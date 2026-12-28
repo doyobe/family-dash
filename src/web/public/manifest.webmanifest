@@ -8,6 +8,7 @@
   ],
   "shortcuts": [
     { "name": "Shopping list", "url": "/shopping" },
+    { "name": "Meals", "url": "/meals" },
     { "name": "To-dos and chores", "url": "/tasks" }
   ]
 }

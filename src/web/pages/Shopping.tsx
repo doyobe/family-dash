@@ -30,7 +30,7 @@ export function ShoppingPage() {
     <li key={item.id}>
       <label className={item.checked ? 'tick done' : 'tick'}>
         <input type="checkbox" checked={item.checked} disabled={!canTick} onChange={() => tick(item)} />
-        <span>{item.name}{item.qty && <b className="qty">× {item.qty}</b>}</span>
+        <span>{item.name}{item.qty && <b className="qty">{/^\d+$/.test(item.qty) ? `× ${item.qty}` : item.qty}</b>}</span>
         {members.length > 1 && <small>{members.find((m) => m.id === item.addedBy)?.name}</small>}
       </label>
       {canTick && <IconButton label={`Edit ${item.name}`} onClick={() => setEditing(item)}><Pencil /></IconButton>}

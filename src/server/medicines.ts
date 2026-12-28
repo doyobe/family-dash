@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ingredientKey, problemWith } from '../shared/doses.ts'
+import { ingredientsOf, listOf, problemWith } from '../shared/doses.ts'
 import { type Dose, type Medicine, type MedicinesData, STOCK } from '../shared/types.ts'
 import { type Ctx, HttpError, idOf, notFound, zDate, zNotes, zText } from './context.ts'
 import { type Row, newId } from './db.ts'
@@ -13,7 +13,7 @@ const toMedicine = (r: Row): Medicine => ({
   tracked: !!r.tracked, stock: r.stock, expiresOn: r.expires_on, notes: r.notes,
 })
 const toDose = (r: Row): Dose => ({
-  id: r.id, memberId: r.member_id, medicineId: r.medicine_id, name: r.name, ingredient: r.ingredient, dose: r.dose, at: r.at,
+  id: r.id, memberId: r.member_id, medicineId: r.medicine_id, name: r.name, ingredients: r.ingredients.split('\n'), dose: r.dose, at: r.at,
   givenBy: r.given_by, gapHours: r.gap_hours, maxPerDay: r.max_per_day,
 })
 
@@ -28,7 +28,7 @@ export function registerMedicines(ctx: Ctx): void {
   }))
 
   const zMedicine = z.object({
-    name: zText(80), ingredient: z.string().trim().max(80).default(''), dose: z.string().trim().max(80).default(''),
+    name: zText(80), ingredient: z.string().trim().max(300).default(''), dose: z.string().trim().max(80).default(''),
     gapHours: z.number().positive().max(168, 'The longest gap is 168 hours (7 days)').nullable().default(null),
     maxPerDay: z.number().int().min(1).max(24).nullable().default(null),
     tracked: z.boolean().default(true), stock: z.enum(STOCK).default('in'), expiresOn: zDate.nullable().default(null), notes: zNotes.default(''),
@@ -60,7 +60,7 @@ export function registerMedicines(ctx: Ctx): void {
       if (!before) throw notFound()
       db.update('medicines', id, toRow(body))
       // Corrected limits must apply to doses already given.
-      db.run('UPDATE doses SET ingredient = ?, gap_hours = ?, max_per_day = ? WHERE medicine_id = ?', ingredientKey(body), body.gapHours, body.maxPerDay, id)
+      db.run('UPDATE doses SET ingredients = ?, gap_hours = ?, max_per_day = ? WHERE medicine_id = ?', ingredientsOf(body).join('\n'), body.gapHours, body.maxPerDay, id)
       return restock(body.name, before.stock, body.stock, req.session!.memberId)
     }))
   })
@@ -94,14 +94,14 @@ export function registerMedicines(ctx: Ctx): void {
       const row = db.get('SELECT * FROM medicines WHERE id = ?', body.medicineId)
       if (!row) throw notFound()
       const medicine = toMedicine(row)
-      const ingredient = ingredientKey(medicine)
-      const given = db.all('SELECT * FROM doses WHERE member_id = ? AND ingredient = ? AND at > ?', body.memberId, ingredient, new Date(at.getTime() - HISTORY).toISOString()).map(toDose)
-      const problem = problemWith(medicine, given, at.getTime())
+      const ingredients = ingredientsOf(medicine)
+      const given = db.all('SELECT * FROM doses WHERE member_id = ? AND at > ?', body.memberId, new Date(at.getTime() - HISTORY).toISOString()).map(toDose)
+      const problem = problemWith({ ...medicine, ingredients }, given, at.getTime())
       if (problem && !body.confirmed) {
-        throw new HttpError(409, problem === 'gap' ? 'This is too close to another dose. Check the log before giving any more.' : 'This goes over the most allowed in 24 hours. Check the log before giving any more.')
+        throw new HttpError(409, `${problem.kind === 'gap' ? 'This is too close to another dose of' : 'This goes over the most allowed in 24 hours for'} ${listOf(problem.ingredients)}. Check the log before giving any more.`)
       }
       db.insert('doses', {
-        id: newId(), member_id: body.memberId, medicine_id: medicine.id, name: medicine.name, ingredient, dose: body.dose, at: at.toISOString(),
+        id: newId(), member_id: body.memberId, medicine_id: medicine.id, name: medicine.name, ingredients: ingredients.join('\n'), dose: body.dose, at: at.toISOString(),
         given_by: req.session!.memberId, gap_hours: medicine.gapHours, max_per_day: medicine.maxPerDay,
       })
     })

@@ -89,13 +89,15 @@ export interface Recipe { id: string; title: string; url: string; ingredients: s
 export const STOCK = ['in', 'low', 'out'] as const
 export type Stock = (typeof STOCK)[number]
 export interface Medicine {
-  id: string; name: string; ingredient: string; dose: string; gapHours: number | null; maxPerDay: number | null
+  id: string; name: string
+  /** As typed, and it can name several. See ingredientsOf. */
+  ingredient: string; dose: string; gapHours: number | null; maxPerDay: number | null
   /** Offered in the dose log. Off for things like plasters. */
   tracked: boolean
   stock: Stock; expiresOn: string | null; notes: string
 }
 export interface Dose {
-  id: string; memberId: string; medicineId: string | null; name: string; ingredient: string; dose: string; at: string
+  id: string; memberId: string; medicineId: string | null; name: string; ingredients: string[]; dose: string; at: string
   givenBy: string | null; gapHours: number | null; maxPerDay: number | null
 }
 export interface MedicinesData { medicines: Medicine[]; doses: Dose[] }

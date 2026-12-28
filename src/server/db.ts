@@ -2,7 +2,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 
 // Append only: each entry runs once, and PRAGMA user_version records how far we got.
-const MIGRATIONS = [`
+export const MIGRATIONS = [`
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE members (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, colour TEXT NOT NULL,
@@ -94,6 +94,11 @@ CREATE TABLE doses (
   at TEXT NOT NULL, given_by TEXT REFERENCES members(id) ON DELETE SET NULL, gap_hours REAL, max_per_day INTEGER
 ) STRICT;
 CREATE INDEX doses_at ON doses (at);
+`, `
+-- A dose now lists each ingredient on its own line. Without an ingredient it holds the medicine's name, which stays whole.
+UPDATE doses SET ingredient = replace(replace(replace(replace(ingredient, ' and ', char(10)), ', ', char(10)), ' + ', char(10)), ' & ', char(10))
+  WHERE ingredient <> lower(name);
+ALTER TABLE doses RENAME COLUMN ingredient TO ingredients;
 `]
 
 export type Row = Record<string, any>

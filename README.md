@@ -50,7 +50,7 @@ Save recipes with one ingredient on each line, then pick them for each day. **Sh
 
 ## Medicines
 
-For adults only. Add each medicine with its active ingredient and the limits printed on the packet. When you record a dose, the hub warns you if it is too soon or over the most allowed in 24 hours. Medicines with the same active ingredient are counted together.
+For adults only. Add each medicine with its active ingredients and the limits printed on the packet. When you record a dose, the hub warns you if it is too soon or over the most allowed in 24 hours. Combined products can list several ingredients, such as "Paracetamol 500mg, caffeine 65mg". Medicines that share any ingredient are counted together for that ingredient, so list every one and spell it the same way each time. The form shows what a medicine will be counted as and which others share it.
 
 It is a memory aid, not medical advice. It counts doses, not how much was in each one, and it knows only what has been recorded and the limits you typed in.
 

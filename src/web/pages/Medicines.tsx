@@ -2,7 +2,7 @@ import { DateTime } from 'luxon'
 import { Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { addDays } from '../../shared/dates.ts'
-import { hasLimits, ingredientKey, nextAllowed, problemWith } from '../../shared/doses.ts'
+import { hasLimits, ingredientsOf, listOf, nextAllowed, problemWith } from '../../shared/doses.ts'
 import { nameKey } from '../../shared/shopping.ts'
 import type { Dose, Medicine, MedicinesData, Stock } from '../../shared/types.ts'
 import { act, api, refresh, toast, useMedicines, useMembers } from '../api.ts'
@@ -19,13 +19,22 @@ const waitUntil = (ms: number, now: DateTime) => `Wait until ${when(Math.ceil(ms
 
 /** One line for each person and ingredient given in the last day, or still waiting for its gap to pass. */
 function recent(data: MedicinesData, now: number) {
-  const groups = new Map<string, Dose[]>()
-  for (const d of data.doses) {
-    const key = `${d.memberId}/${d.ingredient}`
-    groups.set(key, [...(groups.get(key) ?? []), d])
+  const groups = new Map<string, { ingredients: string[]; doses: Dose[] }>()
+  for (const memberId of new Set(data.doses.map((d) => d.memberId))) {
+    const theirs = data.doses.filter((d) => d.memberId === memberId)
+    for (const ingredient of new Set(theirs.flatMap((d) => d.ingredients))) {
+      const doses = theirs.filter((d) => d.ingredients.includes(ingredient))
+      // Ingredients that have only ever come together share a line.
+      const key = doses.map((d) => d.id).join()
+      const group = groups.get(key)
+      if (group) group.ingredients.push(ingredient)
+      else groups.set(key, { ingredients: [ingredient], doses })
+    }
   }
-  return [...groups.values()].map((doses) => ({ last: doses[0]!, next: nextAllowed(doses[0]!, doses, now), count: doses.filter((d) => Date.parse(d.at) > now - 24 * HOUR).length }))
-    .filter((g) => g.count || g.next > now)
+  return [...groups.values()].map(({ ingredients, doses }) => ({
+    ingredients, last: doses[0]!, limited: doses.some(hasLimits), next: nextAllowed({ ...doses[0]!, ingredients }, doses, now),
+    count: doses.filter((d) => Date.parse(d.at) > now - 24 * HOUR).length,
+  })).filter((g) => g.count || g.next > now)
 }
 const expiry = (m: Medicine, today: string) => (!m.expiresOn ? null : m.expiresOn < today ? 'expired' : m.expiresOn <= addDays(today, 30) ? 'soon' : null)
 
@@ -33,12 +42,12 @@ function Status({ data }: { data: MedicinesData }) {
   const now = useNow()
   return (
     <ul className="rows doses">
-      {recent(data, now.toMillis()).map(({ last, next, count }) => (
-        <li key={last.id}>
-          <span><b><Who id={last.memberId} /></b> {last.name}
-            <small>Last: {last.dose} at {when(last.at, now)} · {count} in 24 hours{last.ingredient !== nameKey(last.name) && <> · counts all {last.ingredient}</>}</small></span>
+      {recent(data, now.toMillis()).map(({ ingredients, last, limited, next, count }) => (
+        <li key={last.id + ingredients[0]}>
+          <span><b><Who id={last.memberId} /></b> {ingredients[0] === nameKey(last.name) ? last.name : listOf(ingredients)}
+            <small>Last: {last.name}, {last.dose}, at {when(last.at, now)} · {count} in 24 hours</small></span>
           <strong className={next > now.toMillis() ? 'wait' : ''}>
-            {!hasLimits(last) ? 'No limits entered' : next > now.toMillis() ? waitUntil(next, now) : 'Wait is over'}
+            {!limited ? 'No limits entered' : next > now.toMillis() ? waitUntil(next, now) : 'Wait is over'}
           </strong>
         </li>
       ))}
@@ -122,7 +131,7 @@ function Medicines() {
         </Panel>
       </div>
       {adding && <DoseDialog data={data} onClose={() => setAdding(false)} />}
-      {editing && <MedicineDialog medicine={editing.medicine} onClose={() => setEditing(null)} />}
+      {editing && <MedicineDialog medicine={editing.medicine} others={data.medicines.filter((m) => m.tracked && m.id !== editing.medicine?.id)} onClose={() => setEditing(null)} />}
     </div>
   )
 }
@@ -153,11 +162,12 @@ function DoseDialog({ data, onClose }: { data: MedicinesData; onClose: () => voi
   const medicine = medicines.find((m) => m.id === medicineId)
 
   const at = earlier ? DateTime.fromISO(`${date}T${time}`, { zone: now.zone }) : now
-  const given = medicine ? data.doses.filter((d) => d.memberId === memberId && d.ingredient === ingredientKey(medicine)) : []
-  const problem = medicine && memberId && at.isValid ? problemWith(medicine, given, at.toMillis()) : null
+  const given = medicine ? data.doses.filter((d) => d.memberId === memberId) : []
+  const checked = medicine && { ...medicine, ingredients: ingredientsOf(medicine) }
+  const problem = checked && memberId && at.isValid ? problemWith(checked, given, at.toMillis()) : null
   // Agreeing to one warning does not carry over to another person, medicine or time.
-  const warning = problem && `${memberId}/${medicineId}/${problem}/${earlier && `${date}${time}`}/${given.length}`
-  const last = given[0]
+  const warning = problem && `${memberId}/${medicineId}/${problem.kind}/${problem.ingredients}/${earlier && `${date}${time}`}/${given.length}`
+  const last = given.find((d) => d.ingredients.some((i) => checked?.ingredients.includes(i)))
   return (
     <Dialog title="Record a dose" onClose={onClose}>
       <Form submit="Record dose" onSave={async () => {
@@ -179,7 +189,7 @@ function DoseDialog({ data, onClose }: { data: MedicinesData; onClose: () => voi
         {medicine && memberId && (
           <div className={warning ? 'status warn' : 'status'} role="status">
             {last && <p>Last had {last.name}, {last.dose}, at {when(last.at, now)}.</p>}
-            {warning && <p><TriangleAlert aria-hidden /> <b>{problem === 'gap' ? 'Too close to another dose.' : 'Over the most allowed in 24 hours.'}</b>{!earlier && ` ${waitUntil(nextAllowed(medicine, given, now.toMillis()), now)}.`}</p>}
+            {warning && <p><TriangleAlert aria-hidden /> <b>{problem!.kind === 'gap' ? 'Too close to another dose of' : 'Over the most allowed in 24 hours for'} {listOf(problem!.ingredients)}.</b>{!earlier && ` ${waitUntil(nextAllowed(checked!, given, now.toMillis()), now)}.`}</p>}
             {!warning && (hasLimits(medicine) ? <p>Within the limits you entered: {limitText(medicine)}.</p> : <p>No limits entered for this medicine, so the hub can’t warn you. Check the packet.</p>)}
             {medicine.expiresOn && medicine.expiresOn < now.toISODate()! && <p className="late">This medicine expired on {day(medicine.expiresOn).toFormat('d LLL yyyy')}.</p>}
             {medicine.notes && <p className="long">{medicine.notes}</p>}
@@ -191,13 +201,15 @@ function DoseDialog({ data, onClose }: { data: MedicinesData; onClose: () => voi
   )
 }
 
-function MedicineDialog({ medicine, onClose }: { medicine?: Medicine; onClose: () => void }) {
+function MedicineDialog({ medicine, others, onClose }: { medicine?: Medicine; others: Medicine[]; onClose: () => void }) {
   const [form, setForm] = useState({
     name: medicine?.name ?? '', ingredient: medicine?.ingredient ?? '', dose: medicine?.dose ?? '', gapHours: medicine?.gapHours?.toString() ?? '',
     maxPerDay: medicine?.maxPerDay?.toString() ?? '', expiresOn: medicine?.expiresOn ?? '', notes: medicine?.notes ?? '',
   })
   const [tracked, setTracked] = useState(medicine?.tracked ?? true)
   const bind = (key: keyof typeof form) => ({ value: form[key], onChange: (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value }) })
+  const ingredients = ingredientsOf(form)
+  const shared = others.filter((m) => ingredientsOf(m).some((i) => ingredients.includes(i)))
   const number = (text: string) => (text ? Number(text) : null)
   return (
     <Dialog title={medicine ? 'Edit medicine' : 'Add medicine'} onClose={onClose}>
@@ -211,7 +223,11 @@ function MedicineDialog({ medicine, onClose }: { medicine?: Medicine; onClose: (
         <Field label="Name"><input autoFocus={!medicine} required maxLength={80} {...bind('name')} placeholder="Calpol Six Plus" /></Field>
         <Check label="Record doses of this" checked={tracked} onChange={setTracked} />
         {tracked && <>
-          <Field label="Active ingredient" hint="On the front of the packet. Medicines with the same one are counted together."><input maxLength={80} {...bind('ingredient')} placeholder="Paracetamol" /></Field>
+          <Field label="Active ingredients" hint="Copy them all from the packet, with commas between.">
+            <input maxLength={300} {...bind('ingredient')} placeholder="Paracetamol, caffeine" /></Field>
+          {form.ingredient.trim() ? (
+            <p className="status" role="status">Counted as {listOf(ingredients)}. {shared.length ? `Shared with ${listOf(shared.map((m) => m.name))}.` : others.length > 0 && 'Not shared with anything else in your cabinet.'}</p>
+          ) : form.name.trim() && <p className="status">Without ingredients, this won’t be checked against other medicines.</p>}
           <fieldset className="pair"><legend>Limits from the packet</legend>
             <Field label="Hours between doses"><input type="number" inputMode="decimal" min={0.5} max={168} step={0.5} {...bind('gapHours')} /></Field>
             <Field label="Most doses in 24 hours"><input type="number" inputMode="numeric" min={1} max={24} {...bind('maxPerDay')} /></Field>

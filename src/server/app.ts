@@ -12,6 +12,7 @@ import type { Ctx } from './context.ts'
 import { Db } from './db.ts'
 import { registerHome } from './home.ts'
 import { registerMeals } from './meals.ts'
+import { registerMedicines } from './medicines.ts'
 import { Hub } from './realtime.ts'
 import { registerShopping } from './shopping.ts'
 import { registerTasks } from './tasks.ts'
@@ -52,6 +53,7 @@ export async function createApp({ config, setupCode, now = () => new Date(), fet
   registerShopping(ctx)
   registerTasks(ctx)
   registerMeals(ctx)
+  registerMedicines(ctx)
   registerHome(ctx, fetcher)
   const backups = registerBackup(ctx)
 

@@ -7,6 +7,7 @@ import { act, api, go, refresh, toast, useToday } from '../api.ts'
 import { Check, Danger, Dialog, Field, Form, IconButton, Loading, Panel, clock, day, useNow, useSession } from '../ui.tsx'
 import { EventDialog, EventRow } from './EventDialog.tsx'
 import { DinnerDialog, RecipeView } from './Meals.tsx'
+import { MedicinesToday } from './Medicines.tsx'
 import { ChoreRow, TaskRow } from './Tasks.tsx'
 
 const SKY: [upTo: number, label: string, icon: LucideIcon][] = [
@@ -56,6 +57,7 @@ export function TodayPage() {
       </Panel>
 
       <div className="side">
+        {isAdult && <MedicinesToday />}
         <Panel title="Noticeboard" action={isAdult && <IconButton label="Pin a note" onClick={() => setOpen({ kind: 'note' })}><Plus /></IconButton>}>
           {!data.notes.length && <p className="quiet">No notes pinned.</p>}
           <ul className="notes">

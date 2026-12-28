@@ -113,9 +113,9 @@ export function Tabs<T extends string>({ label, value, options, onChange }: { la
   )
 }
 
-export function MemberSelect({ value, onChange, none }: { value: string | null; onChange: (v: string | null) => void; none: string }) {
+export function MemberSelect({ value, onChange, none, label }: { value: string | null; onChange: (v: string | null) => void; none: string; label?: string }) {
   return (
-    <select value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
+    <select aria-label={label} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">{none}</option>
       {useMembers().map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
     </select>

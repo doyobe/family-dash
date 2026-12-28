@@ -82,6 +82,18 @@ CREATE TABLE recipes (
 ) STRICT;
 ALTER TABLE dinners ADD COLUMN recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL;
 ALTER TABLE dinners ADD COLUMN shopped INTEGER NOT NULL DEFAULT 0;
+`, `
+CREATE TABLE medicines (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, ingredient TEXT NOT NULL DEFAULT '', dose TEXT NOT NULL DEFAULT '',
+  gap_hours REAL, max_per_day INTEGER, tracked INTEGER NOT NULL DEFAULT 1, stock TEXT NOT NULL DEFAULT 'in', expires_on TEXT, notes TEXT NOT NULL DEFAULT ''
+) STRICT;
+-- Each dose keeps the name and limits it was given under, so the log stands on its own.
+CREATE TABLE doses (
+  id TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  medicine_id TEXT REFERENCES medicines(id) ON DELETE SET NULL, name TEXT NOT NULL, ingredient TEXT NOT NULL, dose TEXT NOT NULL,
+  at TEXT NOT NULL, given_by TEXT REFERENCES members(id) ON DELETE SET NULL, gap_hours REAL, max_per_day INTEGER
+) STRICT;
+CREATE INDEX doses_at ON doses (at);
 `]
 
 export type Row = Record<string, any>

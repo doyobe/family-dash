@@ -18,6 +18,12 @@ export function addItems(ctx: Ctx, text: string, storeId: string | null, memberI
 export const addIngredients = (ctx: Ctx, lines: string[], memberId: string | null = null): string[] =>
   lines.map((line) => put(ctx, parseIngredient(line), null, memberId, addQty))
 
+/** Call inside a transaction. Uses the shop called Pharmacy if there still is one. */
+export function addToPharmacy(ctx: Ctx, name: string, memberId: string | null): void {
+  const store = ctx.db.get("SELECT id FROM stores WHERE name LIKE '%pharmacy%' OR name LIKE '%chemist%' ORDER BY sort")?.id ?? null
+  put(ctx, { name, qty: '' }, store, memberId, (old) => old)
+}
+
 function put({ db, now }: Ctx, { name, qty }: { name: string; qty: string }, storeId: string | null, memberId: string | null, merge: (old: string, qty: string) => string): string {
   const key = nameKey(name)
   const known = db.get('SELECT * FROM shopping_history WHERE name_key = ?', key)

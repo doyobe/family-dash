@@ -10,7 +10,7 @@ export const FREQS = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const
 export type Freq = (typeof FREQS)[number]
 
 /** Data areas. The server announces the area that changed; screens re-fetch it. */
-export const TOPICS = ['members', 'settings', 'calendar', 'shopping', 'tasks', 'home', 'meals'] as const
+export const TOPICS = ['members', 'settings', 'calendar', 'shopping', 'tasks', 'home', 'meals', 'medicines'] as const
 export type Topic = (typeof TOPICS)[number]
 
 export const MEMBER_COLOURS = [
@@ -85,6 +85,20 @@ export interface Dinner {
   shopped: boolean
 }
 export interface Recipe { id: string; title: string; url: string; ingredients: string[]; method: string; prep: string }
+
+export const STOCK = ['in', 'low', 'out'] as const
+export type Stock = (typeof STOCK)[number]
+export interface Medicine {
+  id: string; name: string; ingredient: string; dose: string; gapHours: number | null; maxPerDay: number | null
+  /** Offered in the dose log. Off for things like plasters. */
+  tracked: boolean
+  stock: Stock; expiresOn: string | null; notes: string
+}
+export interface Dose {
+  id: string; memberId: string; medicineId: string | null; name: string; ingredient: string; dose: string; at: string
+  givenBy: string | null; gapHours: number | null; maxPerDay: number | null
+}
+export interface MedicinesData { medicines: Medicine[]; doses: Dose[] }
 
 export interface WeatherHour { time: string; temp: number; rain: number; code: number }
 export interface Weather { place: string; temp: number; code: number; high: number; low: number; hours: WeatherHour[]; fetchedAt: string }

@@ -1,6 +1,6 @@
 # Family Dash
 
-A household hub for phones and a shared kitchen screen: today at a glance, calendars, meals, shopping, to-dos and chores.
+A household hub for phones and a shared kitchen screen: today at a glance, calendars, meals, shopping, medicines, to-dos and chores.
 Your data stays in one SQLite database on your own computer.
 
 ## Start it
@@ -48,6 +48,14 @@ Notes and calendars marked "adults only" are hidden from children and guests. A 
 
 Save recipes with one ingredient on each line, then pick them for each day. **Shop for meals** puts the ingredients on the shopping list, added to whatever is already there, after you untick what you have.
 
+## Medicines
+
+For adults only. Add each medicine with its active ingredient and the limits printed on the packet. When you record a dose, the hub warns you if it is too soon or over the most allowed in 24 hours. Medicines with the same active ingredient are counted together.
+
+It is a memory aid, not medical advice. It counts doses, not how much was in each one, and it knows only what has been recorded and the limits you typed in.
+
+Marking something as running low adds it to the pharmacy list. Expiry dates show on adults' Today screen from 30 days before.
+
 ## Siri and Shortcuts
 
 Make a key in **Settings → Siri and Shortcuts**; the hub then shows the steps. The same endpoint works from anything:
@@ -71,5 +79,5 @@ Run `npm run dev:server` and `npm run dev:web` in two terminals, then open http:
 
 ## Still to build
 
-- **Phase 2:** pantry and freezer stock, medicine log, prescriptions, medicine cabinet, health and pet records.
+- **Phase 2:** pantry and freezer stock, repeat prescriptions, health and pet records.
 - **Phase 3:** documents, bills and renewals, home and vehicle maintenance, contacts, gift lists, reminders by push or email, kiosk mode with night dimming.

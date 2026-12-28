@@ -15,6 +15,7 @@ const TABLES: Record<string, string> = {
   shopping_history: 'SELECT * FROM shopping_history', tasks: 'SELECT * FROM tasks', subtasks: 'SELECT * FROM subtasks',
   chores: 'SELECT * FROM chores', chore_log: 'SELECT * FROM chore_log', notes: 'SELECT * FROM notes',
   countdowns: 'SELECT * FROM countdowns', dinners: 'SELECT * FROM dinners', recipes: 'SELECT * FROM recipes',
+  medicines: 'SELECT * FROM medicines', doses: 'SELECT * FROM doses',
 }
 
 export function toCsv(rows: Row[]): string {

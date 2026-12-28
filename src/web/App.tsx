@@ -1,11 +1,12 @@
-import { CalendarDays, House, ListChecks, Plus, Settings as Cog, ShoppingBasket, UtensilsCrossed, WifiOff } from 'lucide-react'
+import { CalendarDays, Ellipsis, House, ListChecks, Pill, Plus, Settings as Cog, ShoppingBasket, UtensilsCrossed, WifiOff } from 'lucide-react'
 import { type MouseEvent, type ReactNode, useEffect, useState } from 'react'
 import { go, listen, online, toastStore, useAuth, usePath } from './api.ts'
 import { QuickAdd } from './QuickAdd.tsx'
-import { Loading, Session, colour } from './ui.tsx'
+import { Loading, Session, colour, useSession } from './ui.tsx'
 import { Login, Profiles, Setup } from './pages/SignIn.tsx'
 import { CalendarPage } from './pages/Calendar.tsx'
 import { MealsPage } from './pages/Meals.tsx'
+import { MedicinesPage } from './pages/Medicines.tsx'
 import { SettingsPage } from './pages/Settings.tsx'
 import { ShoppingPage } from './pages/Shopping.tsx'
 import { TasksPage } from './pages/Tasks.tsx'
@@ -19,14 +20,30 @@ const PAGES = [
   { path: '/tasks', name: 'To-dos', icon: ListChecks, page: TasksPage },
 ]
 
-function NavLink({ to, className, children }: { to: string; className?: string; children: ReactNode }) {
-  const current = usePath() === to
+function NavLink({ to, className, also = [], children }: { to: string; className?: string; also?: string[]; children: ReactNode }) {
+  const path = usePath()
+  const current = path === to || also.includes(path)
   const open = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return
     e.preventDefault()
     go(to)
   }
   return <a href={to} className={className} aria-current={current ? 'page' : undefined} onClick={open}>{children}</a>
+}
+
+/** What does not fit along the bottom of a phone. Bigger screens list these in the sidebar. */
+const MORE = [
+  { path: '/medicines', name: 'Medicines', icon: Pill, page: MedicinesPage, adultsOnly: true },
+  { path: '/settings', name: 'Settings', icon: Cog, page: SettingsPage, adultsOnly: false },
+]
+function MorePage() {
+  const { isAdult } = useSession()
+  return (
+    <div>
+      <header className="bar"><h1>More</h1></header>
+      <div className="more">{MORE.filter((p) => isAdult || !p.adultsOnly).map(({ path, name, icon: Icon }) => <NavLink key={path} to={path}><Icon aria-hidden />{name}</NavLink>)}</div>
+    </div>
+  )
 }
 
 export function App() {
@@ -45,13 +62,14 @@ export function App() {
   if (auth.data.state === 'profile') return <Profiles members={auth.data.members} />
 
   const { me: member, settings } = auth.data
-  const Page = path === '/settings' ? SettingsPage : (PAGES.find((p) => p.path === path)?.page ?? TodayPage)
+  const Page = path === '/more' ? MorePage : ([...PAGES, ...MORE].find((p) => p.path === path)?.page ?? TodayPage)
   return (
     <Session value={{ me: member, settings }}>
       <nav aria-label="Main">
         <strong className="house">{settings.householdName}</strong>
         {PAGES.map(({ path: to, name, icon: Icon }) => <NavLink key={to} to={to}><Icon aria-hidden /><span>{name}</span></NavLink>)}
-        <NavLink to="/settings" className="me"><Cog aria-hidden /><span>Settings</span></NavLink>
+        {MORE.filter((p) => member.role === 'adult' || !p.adultsOnly).map(({ path: to, name, icon: Icon }) => <NavLink key={to} to={to} className={to === '/settings' ? 'big me' : 'big'}><Icon aria-hidden /><span>{name}</span></NavLink>)}
+        <NavLink to="/more" className="small" also={MORE.map((p) => p.path)}><Ellipsis aria-hidden /><span>More</span></NavLink>
       </nav>
       <main>
         {!isOnline && <p className="offline" role="status"><WifiOff aria-hidden /> Not connected to the hub. This may be out of date.</p>}

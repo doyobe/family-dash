@@ -39,6 +39,16 @@ Doses recorded on other devices cannot be seen while offline, so ask before givi
 
 The copy includes medicines on adult profiles and opens without a PIN, so keep a passcode on the phone. Signing out removes it. Signing out a lost device in **Settings** takes effect when that device next connects.
 
+## Wall display
+
+For a tablet that stays in the kitchen. On the tablet, open an adult profile and choose **Settings → Wall displays → Make this device a wall display**. The adult profile closes and the tablet belongs to nobody: anyone can tick things off, edit the pantry and add shopping without a PIN, and medicines and anything marked adults only stay hidden.
+
+- Text can be normal, large or largest, and the screen can dim to a faint clock at night. A tap wakes it. Change these from an adult's phone in the same place.
+- Left on another page, it goes back to Today after 5 minutes. An open recipe stays for an hour.
+- To do something only an adult can, choose **Settings → Use your own profile** and enter your PIN. It goes back after 3 minutes without a touch.
+
+It asks the tablet to stay awake, which on an iPad needs iPadOS 18.4 or later when opened from the Home Screen. Setting **Auto-Lock** to **Never** in the iPad's display settings does the same. Dimming darkens the picture, not the backlight. **Guided Access**, in the iPad's accessibility settings, keeps it on this app.
+
 ## Connect Google Calendar
 
 1. In [Google Cloud Console](https://console.cloud.google.com), create a project and enable the **Google Calendar API**.
@@ -57,7 +67,7 @@ Changes made in the hub go to Google straight away. Changes made in Google appea
 | Child | ✓ | ✓ | |
 | Adult (needs a PIN) | ✓ | ✓ | ✓ |
 
-Notes and calendars marked "adults only" are hidden from children and guests. A kitchen screen left on an adult profile shows them to everyone, so use a child or guest profile there.
+Notes and calendars marked "adults only" are hidden from children and guests. A kitchen screen left on an adult profile shows them to everyone, so make it a wall display instead.
 
 ## Meals
 
@@ -114,4 +124,4 @@ Run `npm run dev:server` and `npm run dev:web` in two terminals, then open http:
 ## Still to build
 
 - **Phase 2:** repeat prescriptions, health and pet records.
-- **Phase 3:** documents, bills and renewals, home and vehicle maintenance, contacts, gift lists, reminders by push or email, kiosk mode with night dimming.
+- **Phase 3:** documents, bills and renewals, home and vehicle maintenance, contacts, gift lists, reminders by push or email.

@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { DateTime } from 'luxon'
 import { z } from 'zod'
-import type { Role, Settings } from '../shared/types.ts'
+import type { DisplaySettings, Settings, Viewer } from '../shared/types.ts'
 import type { Config } from './config.ts'
 import { type Db, newId } from './db.ts'
 import type { Hub } from './realtime.ts'
@@ -10,11 +10,11 @@ import type { CalendarService } from './calendar.ts'
 /**
  * Who may call a route. Any /api route that does not say is adults only.
  * public: anyone · device: signed-in device, no profile yet · view: any profile
- * contribute: adults and children · adult: adults
+ * contribute: adults, children and wall displays · adult: adults
  */
 export type Access = 'public' | 'device' | 'view' | 'contribute' | 'adult'
 
-export interface Session { id: string; memberId: string | null; role: Role | null }
+export interface Session { id: string; memberId: string | null; role: Viewer['role'] | null; display: DisplaySettings | null }
 
 declare module 'fastify' {
   interface FastifyContextConfig { access?: Access; apiToken?: boolean }

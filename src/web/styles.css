@@ -289,3 +289,25 @@ dialog ol.long { padding-left: 1.3rem; list-style: decimal; white-space: normal;
   dialog[open] { animation: rise .18s ease-out; }
   @keyframes rise { from { transform: translateY(16px); opacity: 0; } }
 }
+
+/* Wall display: everything is sized in rem, so the root size scales it all */
+[data-wall=large] { font-size: 1.2rem; }
+[data-wall=largest] { font-size: 1.4rem; }
+.using { border-color: var(--rim); }
+[data-wall] .today { grid-template-rows: auto auto auto 1fr; }
+.night { position: fixed; z-index: 10; inset: 0; display: grid; place-items: center; border: 0; border-radius: 0; background: #000; color: #7a5a38; font-size: 1.3rem; }
+.night:focus-visible { outline: 0; }
+.night span { display: grid; justify-items: center; gap: .6rem; }
+.night time { font-size: min(9rem, 26vw); line-height: .9; font-weight: 600; letter-spacing: -.04em; }
+@media (min-width: 1000px) {
+  /* Along the bottom, leaving the width for what is on show. */
+  [data-wall] nav { inset: auto 0 0; width: auto; flex-direction: row; gap: .5rem; padding: .4rem 1rem calc(.4rem + env(safe-area-inset-bottom)); border: 0; border-top: 2px solid var(--rim); }
+  [data-wall] nav a { flex: 1; justify-content: center; padding: .5rem; font-size: .9rem; }
+  [data-wall] nav .me { margin: 0; }
+  [data-wall] .house { display: none; }
+  [data-wall] main:not(.gate) { margin-left: 0; padding: 1rem 1.25rem 6.5rem; max-width: none; }
+  [data-wall] .add { bottom: calc(4.6rem + env(safe-area-inset-bottom)); }
+  [data-wall] .toasts { left: 1rem; bottom: calc(5rem + env(safe-area-inset-bottom)); }
+  [data-wall] .today { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  [data-wall] .plans { grid-row: auto; }
+}

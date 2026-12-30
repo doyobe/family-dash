@@ -105,6 +105,9 @@ ALTER TABLE recipes ADD COLUMN minutes INTEGER;
 `, `
 -- Changes already applied, with the answer given, so a device can safely send one again.
 CREATE TABLE changes (id TEXT PRIMARY KEY, member_id TEXT, reply TEXT NOT NULL, at TEXT NOT NULL) STRICT;
+`, `
+-- Settings of a wall display, as JSON. Empty on ordinary devices.
+ALTER TABLE sessions ADD COLUMN display TEXT;
 `]
 
 export type Row = Record<string, any>

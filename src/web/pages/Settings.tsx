@@ -1,8 +1,8 @@
 import { DateTime } from 'luxon'
 import { Pencil, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { type ApiToken, CATEGORIES, type CalendarInfo, type Device, type GoogleAccount, MEMBER_COLOURS, type Member, ROLES, type Role } from '../../shared/types.ts'
-import { act, api, client, refresh, toast, useAdmin, useCalendars, useMembers } from '../api.ts'
+import { type ApiToken, CATEGORIES, type CalendarInfo, type Device, type DisplaySettings, type GoogleAccount, MEMBER_COLOURS, type Member, ROLES, type Role } from '../../shared/types.ts'
+import { act, api, client, go, refresh, toast, useAdmin, useCalendars, useMembers } from '../api.ts'
 import { Check, Danger, Dialog, Field, Form, IconButton, Loading, MemberSelect, Panel, Who, colour, useSession } from '../ui.tsx'
 import { settle } from '../offline.ts'
 import { signInChanged } from './SignIn.tsx'
@@ -15,7 +15,7 @@ const GOOGLE_RESULT: Record<string, string> = {
 }
 
 export function SettingsPage() {
-  const { me, isAdult } = useSession()
+  const { me, isAdult, display } = useSession()
   useEffect(() => {
     const result = new URLSearchParams(location.search).get('google')
     if (!result) return
@@ -30,13 +30,13 @@ export function SettingsPage() {
     <div className="settings">
       <header className="bar">
         <h1>Settings</h1>
-        <span>Using as <Who id={me.id} /></span>
-        <button onClick={() => void leave('/api/auth/leave-profile')}>Switch profile</button>
-        <button onClick={() => void leave('/api/auth/logout')}>Sign out this device</button>
+        {me.role === 'display' ? <span>Wall display</span> : <span>Using as <Who id={me.id} /></span>}
+        <button onClick={() => (display ? go('/who') : void leave('/api/auth/leave-profile'))}>{me.role === 'display' ? 'Use your own profile' : 'Switch profile'}</button>
+        {!display && <button onClick={() => void leave('/api/auth/logout')}>Sign out this device</button>}
       </header>
       {isAdult ? <div className="columns">
-        <Household /><People /><Google /><Devices /><Shortcuts /><Password /><Backups />
-      </div> : <p className="quiet">Ask an adult to change household settings.</p>}
+        <Household /><People /><Google /><Displays /><Devices /><Shortcuts /><Password /><Backups />
+      </div> : <p className="quiet">{me.role === 'display' ? 'Open an adult profile to change settings, including for this display.' : 'Ask an adult to change household settings.'}</p>}
     </div>
   )
 }
@@ -153,12 +153,59 @@ function CalendarRow({ calendar: c }: { calendar: CalendarInfo }) {
   )
 }
 
+const SIZE_NAMES: Record<DisplaySettings['textSize'], string> = { normal: 'Normal', large: 'Large', largest: 'Largest' }
+function Displays() {
+  const devices = useAdmin<Device[]>('/api/devices').data ?? []
+  const [open, setOpen] = useState<Device | null>(null)
+  const displays = devices.filter((d) => d.display)
+  const here = devices.find((d) => d.current && !d.display)
+  return (
+    <Panel title="Wall displays">
+      <p className="hint">For a tablet that stays in the kitchen. It belongs to nobody, so anyone can tick things off and add shopping without a PIN, and nothing marked adults only is shown.</p>
+      {displays.length > 0 && <ul className="rows">{displays.map((d) => (
+        <li key={d.id}><span>{d.label}<small>{d.current ? 'This device · ' : ''}{SIZE_NAMES[d.display!.textSize]} text{d.display!.dim && ` · dims ${d.display!.dim.from} to ${d.display!.dim.to}`}</small></span>
+          <IconButton label={`Edit display on ${d.label}`} onClick={() => setOpen(d)}><Pencil /></IconButton></li>
+      ))}</ul>}
+      {here && <button onClick={() => setOpen(here)}>Make this device a wall display</button>}
+      {open && <DisplayDialog device={open} onClose={() => setOpen(null)} />}
+    </Panel>
+  )
+}
+
+function DisplayDialog({ device, onClose }: { device: Device; onClose: () => void }) {
+  const old = device.display
+  const [textSize, setTextSize] = useState(old?.textSize ?? 'large')
+  const [dims, setDims] = useState(!old || !!old.dim)
+  const [from, setFrom] = useState(old?.dim?.from ?? '22:00')
+  const [to, setTo] = useState(old?.dim?.to ?? '06:30')
+  const save = (display: DisplaySettings | null) => api('PATCH', `/api/devices/${device.id}`, { display })
+  return (
+    <Dialog title={old ? 'Wall display' : 'Make this a wall display'} onClose={onClose}>
+      <Form submit={old ? 'Save' : 'Start wall display'} onSave={async () => {
+        if (!old && !(await settle())) throw new Error('Some changes on this device haven’t been sent yet. Connect to the hub first.')
+        await save({ textSize, dim: dims ? { from, to } : null })
+        if (old) { await reload(); return onClose() }
+        await signInChanged()
+        go('/')
+      }} extra={old && <Danger label="Stop using as a display" confirm="Tap again to stop" onConfirm={() => void act(['settings'], () => save(null)).then((ok) => { if (ok) { void reload(); onClose() } })} />}>
+        <Field label="Text size"><select value={textSize} onChange={(e) => setTextSize(e.target.value as DisplaySettings['textSize'])}>{Object.entries(SIZE_NAMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></Field>
+        <Check label="Dim at night" checked={dims} onChange={setDims} />
+        {dims && <fieldset className="pair"><legend>From and until</legend>
+          <input type="time" aria-label="Dim from" required value={from} onChange={(e) => setFrom(e.target.value)} />
+          <input type="time" aria-label="Dim until" required value={to} onChange={(e) => setTo(e.target.value)} />
+        </fieldset>}
+        {!old && <p className="hint">Your profile closes on this device. To change this later, use these settings on your phone, or open your profile here.</p>}
+      </Form>
+    </Dialog>
+  )
+}
+
 function Devices() {
   const devices = useAdmin<Device[]>('/api/devices')
   return (
     <Panel title="Signed-in devices">
       {!devices.data ? <Loading error={devices.error} /> : <ul className="rows">{devices.data.map((d) => (
-        <li key={d.id}><span>{d.label}<small>{d.current ? 'This device' : `Last used ${ago(d.lastSeen)}`}</small></span>
+        <li key={d.id}><span>{d.label}<small>{d.display && 'Wall display · '}{d.current ? 'This device' : `Last used ${ago(d.lastSeen)}`}</small></span>
           {!d.current && <Danger label="Sign out" confirm="Tap again to sign out" onConfirm={() => void act([], () => api('DELETE', `/api/devices/${d.id}`)).then(reload)} />}</li>
       ))}</ul>}
     </Panel>

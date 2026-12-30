@@ -1,16 +1,16 @@
 import { DateTime } from 'luxon'
 import { X } from 'lucide-react'
 import { type CSSProperties, type ReactNode, createContext, useContext, useEffect, useId, useRef, useState } from 'react'
-import type { CalEvent, Member, Settings, Stock } from '../shared/types.ts'
+import type { CalEvent, DisplaySettings, Settings, Stock, Viewer } from '../shared/types.ts'
 import type { Change } from '../shared/changes.ts'
 import { splitItems } from '../shared/shopping.ts'
 import { useMembers } from './api.ts'
 import { uuid } from './storage.ts'
 
-export const Session = createContext<{ me: Member; settings: Settings } | null>(null)
+export const Session = createContext<{ me: Viewer; settings: Settings; display: DisplaySettings | null } | null>(null)
 export function useSession() {
-  const { me, settings } = useContext(Session)!
-  return { me, settings, zone: settings.timezone, isAdult: me.role === 'adult', canTick: me.role !== 'guest' }
+  const { me, settings, display } = useContext(Session)!
+  return { me, settings, display, zone: settings.timezone, isAdult: me.role === 'adult', canTick: me.role !== 'guest' }
 }
 
 export function useNow(): DateTime {

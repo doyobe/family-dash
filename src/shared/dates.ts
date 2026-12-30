@@ -60,3 +60,6 @@ export function arrange(events: CalEvent[]): CalEvent[] {
   return events.map((e) => ({ ...e, clash: timed.includes(e) && clashes(e) }))
     .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start) || a.title.localeCompare(b.title))
 }
+
+/** Whether a clock time falls between two others, which can run past midnight. */
+export const isNight = (time: string, from: string, to: string) => (from <= to ? time >= from && time < to : time >= from || time < to)

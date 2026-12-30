@@ -1,12 +1,13 @@
 import { CalendarDays, Ellipsis, House, ListChecks, Package, Pill, Plus, Settings as Cog, ShoppingBasket, UtensilsCrossed, WifiOff } from 'lucide-react'
 import { type MouseEvent, type ReactNode, useEffect, useState } from 'react'
 import { DateTime } from 'luxon'
-import { go, listen, online, toastStore, useAuth, useCopy, usePath } from './api.ts'
+import { go, listen, online, toastStore, useAuth, useCopy, useMembers, usePath } from './api.ts'
 import { useToday } from './data.ts'
 import { dismiss, useProblems, useWaiting } from './offline.ts'
 import { QuickAdd } from './QuickAdd.tsx'
 import { Loading, Session, colour, useSession } from './ui.tsx'
 import { Login, Profiles, Setup } from './pages/SignIn.tsx'
+import { OnTheWall, Wall } from './pages/Wall.tsx'
 import { CalendarPage } from './pages/Calendar.tsx'
 import { MealsPage } from './pages/Meals.tsx'
 import { MedicinesPage } from './pages/Medicines.tsx'
@@ -79,6 +80,10 @@ function Connection() {
   )
 }
 
+function WhoIsThis() {
+  return <Profiles members={useMembers()} onDone={() => go('/')} />
+}
+
 export function App() {
   const auth = useAuth()
   const path = usePath()
@@ -93,10 +98,10 @@ export function App() {
   if (auth.data.state === 'login') return <Login />
   if (auth.data.state === 'profile') return <Profiles members={auth.data.members} />
 
-  const { me: member, settings } = auth.data
+  const { me: member, settings, display } = auth.data
   const Page = path === '/more' ? MorePage : ([...PAGES, ...MORE].find((p) => p.path === path)?.page ?? TodayPage)
-  return (
-    <Session value={{ me: member, settings }}>
+  const screen = display && path === '/who' ? <WhoIsThis /> : (
+    <>
       <nav aria-label="Main">
         <strong className="house">{settings.householdName}</strong>
         {PAGES.map(({ path: to, name, icon: Icon }) => <NavLink key={to} to={to}><Icon aria-hidden /><span>{name}</span></NavLink>)}
@@ -105,13 +110,15 @@ export function App() {
       </nav>
       <main>
         <Connection />
+        {display && member.role !== 'display' && <OnTheWall />}
         <Page />
       </main>
-      {member.role !== 'guest' && <button className="add" onClick={() => setAdding(true)} style={colour(member.colour)}><Plus aria-hidden /><span>Quick add</span></button>}
+      {(member.role === 'adult' || member.role === 'child') && <button className="add" onClick={() => setAdding(true)} style={colour(member.colour)}><Plus aria-hidden /><span>Quick add</span></button>}
       {adding && <QuickAdd onClose={() => setAdding(false)} />}
       <div className="toasts" role="status">
         {ready && message && <div className="toast"><span>{message.text}</span>{message.undo && <button onClick={() => { message.undo!(); toastStore.set(null) }}>Undo</button>}</div>}
       </div>
-    </Session>
+    </>
   )
+  return <Session value={{ me: member, settings, display }}>{display ? <Wall display={display}>{screen}</Wall> : screen}</Session>
 }

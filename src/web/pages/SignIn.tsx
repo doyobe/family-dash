@@ -41,11 +41,11 @@ export function Login() {
   )
 }
 
-export function Profiles({ members }: { members: Member[] }) {
+export function Profiles({ members, onDone }: { members: Member[]; /** On a wall display, which can be left as it is. */ onDone?: () => void }) {
   const [asking, setAsking] = useState<Member | null>(null)
   const [error, setError] = useState('')
   const [pin, setPin] = useState('')
-  const enter = async (memberId: string, code?: string) => { await api('POST', '/api/auth/profile', { memberId, pin: code }); await signInChanged() }
+  const enter = async (memberId: string, code?: string) => { await api('POST', '/api/auth/profile', { memberId, pin: code }); await signInChanged(); onDone?.() }
   return (
     <main className="gate">
       <h1>Who’s using this?</h1>
@@ -59,6 +59,7 @@ export function Profiles({ members }: { members: Member[] }) {
           }}><i aria-hidden>{[...m.name][0]}</i>{m.name}</button>
         ))}
       </div>
+      {onDone && <button onClick={onDone}>Back to wall display</button>}
       {error && <p className="error" role="alert">{error}</p>}
       {asking && (
         <Dialog title={`${asking.name}’s PIN`} onClose={() => setAsking(null)}>

@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { MEMBER_COLOURS, ROLES, type AuthState, type Device, type Member, type ApiToken } from '../shared/types.ts'
+import { DISPLAY, MEMBER_COLOURS, ROLES, TEXT_SIZES, type AuthState, type Device, type Member, type ApiToken } from '../shared/types.ts'
 import { type Access, type Ctx, HttpError, type Session, getSettings, idOf, notFound, zText } from './context.ts'
 import { type Db, type Row, newId } from './db.ts'
 import { hashSecret, randomToken, sha256, verifySecret } from './crypto.ts'
@@ -33,7 +33,7 @@ class Throttle {
 }
 
 const RANK: Record<Access, number> = { public: 0, device: 1, view: 2, contribute: 3, adult: 4 }
-const rankOf = (s: Session | null) => (!s ? 0 : s.role === null ? 1 : { guest: 2, child: 3, adult: 4 }[s.role])
+const rankOf = (s: Session | null) => (!s ? 0 : s.role === null ? 1 : { guest: 2, child: 3, display: 3, adult: 4 }[s.role])
 
 export function registerAuth(ctx: Ctx, setupCode: string): void {
   const { app, db, hub, now } = ctx
@@ -51,7 +51,7 @@ export function registerAuth(ctx: Ctx, setupCode: string): void {
       const row = db.get('SELECT t.id, t.member_id, m.role FROM api_tokens t JOIN members m ON m.id = t.member_id WHERE token_hash = ?', sha256(bearer))
       if (!row) throw new HttpError(401, 'That API token is not valid')
       db.run('UPDATE api_tokens SET last_used = ? WHERE id = ?', now().toISOString(), row.id)
-      req.session = { id: `token:${row.id}`, memberId: row.member_id, role: row.role }
+      req.session = { id: `token:${row.id}`, memberId: row.member_id, role: row.role, display: null }
     } else {
       req.session = readSession(req)
       // Another website cannot add a custom header to a request without our permission, which blocks CSRF.
@@ -66,12 +66,13 @@ export function registerAuth(ctx: Ctx, setupCode: string): void {
   function readSession(req: FastifyRequest): Session | null {
     const token = req.cookies[COOKIE]
     if (!token) return null
-    const row = db.get('SELECT s.id, s.member_id, s.last_seen, m.role FROM sessions s LEFT JOIN members m ON m.id = s.member_id WHERE token_hash = ?', sha256(token))
+    const row = db.get('SELECT s.id, s.member_id, s.last_seen, s.display, m.role FROM sessions s LEFT JOIN members m ON m.id = s.member_id WHERE token_hash = ?', sha256(token))
     if (!row) return null
     const idle = now().getTime() - Date.parse(row.last_seen)
     if (idle > SESSION_DAYS * DAY) { db.run('DELETE FROM sessions WHERE id = ?', row.id); return null }
     if (idle > 60_000) db.run('UPDATE sessions SET last_seen = ? WHERE id = ?', now().toISOString(), row.id)
-    return { id: row.id, memberId: row.member_id, role: row.role ?? null }
+    // Nobody in particular, until someone picks their own profile on it.
+    return { id: row.id, memberId: row.member_id, role: row.role ?? (row.display ? 'display' : null), display: row.display && JSON.parse(row.display) }
   }
 
   function startSession(req: FastifyRequest, reply: FastifyReply, memberId: string | null): void {
@@ -86,7 +87,8 @@ export function registerAuth(ctx: Ctx, setupCode: string): void {
     if (!isSetUp()) return { state: 'setup' }
     if (!req.session) return { state: 'login' }
     const me = listMembers(db).find((m) => m.id === req.session!.memberId)
-    return me ? { state: 'ready', me, settings: getSettings(db) } : { state: 'profile', members: listMembers(db) }
+    const { display } = req.session
+    return me || display ? { state: 'ready', me: me ?? DISPLAY, settings: getSettings(db), display } : { state: 'profile', members: listMembers(db) }
   })
 
   app.post('/api/auth/setup', { config: { access: 'public' } }, async (req, reply) => {
@@ -218,8 +220,25 @@ export function registerAuth(ctx: Ctx, setupCode: string): void {
 
   app.get('/api/devices', async (req): Promise<Device[]> =>
     db.all('SELECT * FROM sessions ORDER BY last_seen DESC').map((r) => ({
-      id: r.id, label: r.label, lastSeen: r.last_seen, memberId: r.member_id, current: r.id === req.session!.id,
+      id: r.id, label: r.label, lastSeen: r.last_seen, memberId: r.member_id, current: r.id === req.session!.id, display: r.display && JSON.parse(r.display),
     })))
+
+  /** Only an adult can make a device a wall display, because it then shows the household without anyone's PIN. */
+  app.patch('/api/devices/:id', async (req) => {
+    const id = idOf(req.params)
+    const zTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a time')
+    const { display } = z.object({
+      display: z.object({ textSize: z.enum(TEXT_SIZES), dim: z.object({ from: zTime, to: zTime }).nullable() }).nullable(),
+    }).parse(req.body)
+    const before = db.get('SELECT display FROM sessions WHERE id = ?', id)
+    if (!before) throw notFound()
+    const isNew = display && !before.display
+    db.update('sessions', id, { display: display && JSON.stringify(display), ...(isNew && { member_id: null }) })
+    hub.publish('settings')
+    // Being set up or taken down changes what the device may see.
+    if (isNew || !display) hub.drop(id)
+    return { ok: true }
+  })
 
   app.delete('/api/devices/:id', async (req) => {
     const id = idOf(req.params)

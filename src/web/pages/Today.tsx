@@ -12,6 +12,7 @@ import { EventDialog, EventRow } from './EventDialog.tsx'
 import { DinnerDialog, RecipeView } from './Meals.tsx'
 import { MedicinesToday } from './Medicines.tsx'
 import { ChoreRow, TaskRow } from './Tasks.tsx'
+import { ToBuy, Tomorrow } from './Wall.tsx'
 
 const SKY: [upTo: number, label: string, icon: LucideIcon][] = [
   [0, 'Clear', Sun], [2, 'Partly cloudy', CloudSun], [3, 'Overcast', Cloud], [48, 'Fog', CloudFog], [57, 'Drizzle', CloudDrizzle],
@@ -23,7 +24,8 @@ type Open = { kind: 'dinner' } | { kind: 'recipe'; id: string } | { kind: 'note'
 
 export function TodayPage() {
   const { data, error } = useToday()
-  const { isAdult, zone } = useSession()
+  const { isAdult, zone, me } = useSession()
+  const onWall = me.role === 'display'
   const now = useNow()
   const [open, setOpen] = useState<Open>(null)
   const close = () => setOpen(null)
@@ -31,7 +33,9 @@ export function TodayPage() {
 
   const instant = now.toUTC().toISO()!
   const isPast = (e: CalEvent) => !e.allDay && e.end <= instant
-  const next = data.events.findIndex((e) => !e.allDay && !isPast(e))
+  // A wall display is for what is still to come.
+  const events = onWall ? data.events.filter((e) => !isPast(e)) : data.events
+  const next = events.findIndex((e) => !e.allDay && !isPast(e))
   const due = data.tasks.length + data.chores.length
   return (
     <div className="today">
@@ -43,24 +47,28 @@ export function TodayPage() {
       <DinnerBanner dinner={data.dinner} onRecipe={(id) => setOpen({ kind: 'recipe', id })} onEdit={isAdult ? () => setOpen({ kind: 'dinner' }) : undefined} />
 
       <Panel title="Today’s plans" className="plans" action={isAdult && <IconButton label="Add event" onClick={() => setOpen({ kind: 'event' })}><Plus /></IconButton>}>
-        {!data.events.length && <p className="quiet">Nothing in the calendar today.</p>}
+        {!events.length && <p className="quiet">{data.events.length ? 'Nothing else today.' : 'Nothing in the calendar today.'}</p>}
         <ul className="events">
-          {data.events.map((e, i) => (
+          {events.map((e, i) => (
             <EventRow key={e.id + e.start} event={e} date={data.date} past={isPast(e)} next={i === next} onOpen={() => setOpen({ kind: 'event', event: e })} />
           ))}
         </ul>
       </Panel>
 
-      <Panel title="Due today" action={due > 0 && <b className="count">{due}</b>}>
-        {!due && <p className="quiet">All done for today.</p>}
-        <ul className="rows">
-          {data.tasks.map((t) => <TaskRow key={t.id} task={t} today={data.date} />)}
-          {data.chores.map((c) => <ChoreRow key={c.id} chore={c} today={data.date} />)}
-        </ul>
-      </Panel>
+      <div className="side">
+        <Panel title="Due today" action={due > 0 && <b className="count">{due}</b>}>
+          {!due && <p className="quiet">All done for today.</p>}
+          <ul className="rows">
+            {data.tasks.map((t) => <TaskRow key={t.id} task={t} today={data.date} />)}
+            {data.chores.map((c) => <ChoreRow key={c.id} chore={c} today={data.date} />)}
+          </ul>
+        </Panel>
+        {onWall && <Tomorrow date={data.date} />}
+      </div>
 
       <div className="side">
         {isAdult && <MedicinesToday />}
+        {onWall && <ToBuy />}
         <Panel title="Noticeboard" action={isAdult && <IconButton label="Pin a note" onClick={() => setOpen({ kind: 'note' })}><Plus /></IconButton>}>
           {!data.notes.length && <p className="quiet">No notes pinned.</p>}
           <ul className="notes">

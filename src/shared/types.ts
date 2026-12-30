@@ -19,13 +19,19 @@ export const MEMBER_COLOURS = [
 
 export interface Member { id: string; name: string; colour: string; role: Role; hasPin: boolean }
 
+/** Whoever is using a device: a person, or a wall display, which belongs to nobody. */
+export type Viewer = Omit<Member, 'role'> & { role: Role | 'display' }
+export const DISPLAY: Viewer = { id: 'display', name: 'Wall display', colour: '#16305c', role: 'display', hasPin: false }
+export const TEXT_SIZES = ['normal', 'large', 'largest'] as const
+export interface DisplaySettings { textSize: (typeof TEXT_SIZES)[number]; dim: { from: string; to: string } | null }
+
 export interface Settings { householdName: string; timezone: string; place: string | null; lat: number | null; lon: number | null }
 
 export type AuthState =
   | { state: 'setup' }
   | { state: 'login' }
   | { state: 'profile'; members: Member[] }
-  | { state: 'ready'; me: Member; settings: Settings }
+  | { state: 'ready'; me: Viewer; settings: Settings; /** Set on a device fixed up as a wall display, whoever is using it. */ display: DisplaySettings | null }
 
 export interface CalendarInfo {
   id: string; name: string; source: 'local' | 'google'; accountId: string | null; memberId: string | null
@@ -118,5 +124,5 @@ export interface Today {
   dinner: Dinner | null; notes: Note[]; countdowns: Countdown[]; weather: Weather | null
 }
 
-export interface Device { id: string; label: string; lastSeen: string; memberId: string | null; current: boolean }
+export interface Device { id: string; label: string; lastSeen: string; memberId: string | null; current: boolean; display: DisplaySettings | null }
 export interface ApiToken { id: string; label: string; memberId: string; lastUsed: string | null }

@@ -102,6 +102,9 @@ ALTER TABLE doses RENAME COLUMN ingredient TO ingredients;
 `, `
 CREATE TABLE pantry (id TEXT PRIMARY KEY, name TEXT NOT NULL, place TEXT NOT NULL, stock TEXT NOT NULL DEFAULT 'in') STRICT;
 ALTER TABLE recipes ADD COLUMN minutes INTEGER;
+`, `
+-- Changes already applied, with the answer given, so a device can safely send one again.
+CREATE TABLE changes (id TEXT PRIMARY KEY, member_id TEXT, reply TEXT NOT NULL, at TEXT NOT NULL) STRICT;
 `]
 
 export type Row = Record<string, any>
@@ -153,5 +156,5 @@ export class Db {
   }
 }
 
-export const newId = () => randomUUID()
+export const newId = (): string => randomUUID()
 export const flag = (v: boolean | undefined) => (v === undefined ? undefined : v ? 1 : 0)

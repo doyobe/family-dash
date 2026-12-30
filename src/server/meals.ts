@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { addDays } from '../shared/dates.ts'
 import type { Dinner, Recipe } from '../shared/types.ts'
-import { type Ctx, HttpError, idOf, notFound, zDate, zNotes, zText } from './context.ts'
+import { type Ctx, HttpError, idOf, notFound, zDate, zNewId, zNotes, zText } from './context.ts'
 import { type Db, newId } from './db.ts'
 import { addIngredients } from './shopping.ts'
 
@@ -63,7 +63,7 @@ export function registerMeals(ctx: Ctx): void {
   }).transform((r) => ({ ...r, ingredients: r.ingredients.map((i) => i.replace(/\s+/g, ' ')).filter(Boolean).join('\n') }))
 
   app.post('/api/recipes', async (req) => {
-    const id = newId()
+    const { id } = z.object({ id: zNewId }).parse(req.body)
     db.insert('recipes', { id, ...zRecipe.parse(req.body) })
     hub.publish('meals')
     return { id }

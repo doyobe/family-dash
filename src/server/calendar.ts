@@ -2,9 +2,9 @@ import type { FastifyBaseLogger } from 'fastify'
 import { DateTime } from 'luxon'
 import { z } from 'zod'
 import { CATEGORIES, FREQS, type CalEvent, type CalendarInfo, type GoogleAccount, type Repeat } from '../shared/types.ts'
-import { addDays, occurrences, toRRule } from '../shared/dates.ts'
+import { addDays, arrange, occurrences, toRRule } from '../shared/dates.ts'
 import type { Config } from './config.ts'
-import { type Ctx, HttpError, getSettings, idOf, localNow, notFound, zDate, zNotes, zText } from './context.ts'
+import { type Ctx, HttpError, getSettings, idOf, localNow, notFound, zDate, zNewId, zNotes, zText } from './context.ts'
 import { decrypt, encrypt } from './crypto.ts'
 import { type Db, type Row, flag, newId } from './db.ts'
 import { Google, GoogleError, type EventWrite, type GoogleEvent, fromGoogleTime } from './google.ts'
@@ -75,8 +75,7 @@ export class CalendarService {
         out.push({ ...base, start: iso(at), end: iso(until), occurrence })
       }
     }
-    markClashes(out)
-    return out.sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start) || a.title.localeCompare(b.title))
+    return arrange(out)
   }
 
   calendars(adult: boolean): CalendarInfo[] {
@@ -89,19 +88,22 @@ export class CalendarService {
 
   // ---- Editing. Google is the source of truth: write there first, then read the result back.
 
-  async create(calendarId: string, input: EventInput, repeat: Repeat | null): Promise<void> {
+  /** Returns its id here. A Google event gets one when it is read back, so that can differ from the one asked for. */
+  async create(calendarId: string, input: EventInput, repeat: Repeat | null, id: string): Promise<string> {
     const cal = this.#calendar(calendarId)
     const times = this.#times(input)
     if (cal.account_id) {
       const zone = getSettings(this.db).timezone
-      await this.#google().create(this.#token(cal.account_id), cal.google_id, {
+      const made = await this.#google().create(this.#token(cal.account_id), cal.google_id, {
         ...this.#body(input, times), ...(repeat && { recurrence: [toRRule(repeat, input.allDay, zone)] }),
       })
       await this.sync(calendarId)
+      id = this.db.get('SELECT id FROM events WHERE calendar_id = ? AND google_id = ?', calendarId, made.id)?.id ?? id
     } else {
-      this.db.insert('events', { id: newId(), calendar_id: calendarId, ...this.#row(input, times), member_id: input.memberId ?? null, repeat: repeat && JSON.stringify(repeat) })
+      this.db.insert('events', { id, calendar_id: calendarId, ...this.#row(input, times), member_id: input.memberId ?? null, repeat: repeat && JSON.stringify(repeat) })
     }
     this.hub.publish('calendar')
+    return id
   }
 
   /** Changes one Google event, or a whole hub-held series (a series keeps its first date and repeat rule). */
@@ -327,11 +329,6 @@ export class CalendarService {
 
 const message = (e: unknown) => (e instanceof HttpError ? e.message : 'Something went wrong while syncing')
 
-function markClashes(events: CalEvent[]): void {
-  const timed = events.filter((e) => !e.allDay && e.memberId)
-  for (const a of timed) a.clash = timed.some((b) => a !== b && a.memberId === b.memberId && a.start < b.end && b.start < a.end)
-}
-
 export function registerCalendar(ctx: Ctx): void {
   const { app, db, hub, calendar } = ctx
   const pending = new Map<string, { verifier: string; session: string; expires: number }>()
@@ -345,9 +342,9 @@ export function registerCalendar(ctx: Ctx): void {
   app.get('/api/calendars', { config: { access: 'view' } }, async (req) => calendar.calendars(isAdult(req.session?.role)))
 
   app.post('/api/events', async (req) => {
-    const { calendarId, repeat } = z.object({ calendarId: z.string(), repeat: zRepeat.nullable().default(null) }).parse(req.body)
-    await calendar.create(calendarId, zEvent.parse(req.body), repeat)
-    return { ok: true }
+    const { id, calendarId, repeat } = z.object({ id: zNewId, calendarId: z.string(), repeat: zRepeat.nullable().default(null) }).parse(req.body)
+    const saved = await calendar.create(calendarId, zEvent.parse(req.body), repeat, id)
+    return { ids: saved === id ? {} : { [id]: saved } }
   })
   const zOccurrence = z.object({ occurrence: zDate.nullable().default(null) })
   app.put('/api/events/:id', async (req) => {

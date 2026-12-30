@@ -8,6 +8,7 @@ import { registerAssistant } from './assistant.ts'
 import { registerAuth } from './auth.ts'
 import { registerBackup } from './backup.ts'
 import { CalendarService, registerCalendar } from './calendar.ts'
+import { registerChanges } from './changes.ts'
 import type { Config } from './config.ts'
 import type { Ctx } from './context.ts'
 import { Db } from './db.ts'
@@ -38,6 +39,7 @@ export async function createApp({ config, setupCode, now = () => new Date(), fet
   app.setErrorHandler((error: Error & { statusCode?: number }, req, reply) => {
     if (error instanceof ZodError) return reply.code(400).send({ error: error.issues[0]?.message ?? 'Check what you entered' })
     if (/FOREIGN KEY/.test(error.message)) return reply.code(400).send({ error: 'That refers to something that no longer exists' })
+    if (/UNIQUE constraint/.test(error.message)) return reply.code(409).send({ error: 'That has already been added' })
     const status = error.statusCode ?? 500
     if (status >= 500) req.log.error(error)
     return reply.code(status).send({ error: status === 500 ? 'Something went wrong on the server' : error.message })
@@ -52,6 +54,7 @@ export async function createApp({ config, setupCode, now = () => new Date(), fet
 
   await app.register(cookie)
   registerAuth(ctx, setupCode)
+  registerChanges(ctx)
   registerCalendar(ctx)
   registerShopping(ctx)
   registerTasks(ctx)

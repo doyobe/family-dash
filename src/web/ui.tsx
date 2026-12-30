@@ -2,7 +2,10 @@ import { DateTime } from 'luxon'
 import { X } from 'lucide-react'
 import { type CSSProperties, type ReactNode, createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { CalEvent, Member, Settings, Stock } from '../shared/types.ts'
+import type { Change } from '../shared/changes.ts'
+import { splitItems } from '../shared/shopping.ts'
 import { useMembers } from './api.ts'
+import { uuid } from './storage.ts'
 
 export const Session = createContext<{ me: Member; settings: Settings } | null>(null)
 export function useSession() {
@@ -16,6 +19,9 @@ export function useNow(): DateTime {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(t) }, [])
   return DateTime.fromMillis(now, { zone }).setLocale('en-GB')
 }
+
+/** Every item gets its id here, so it can be ticked or edited before the hub has it. */
+export const addItems = (text: string, storeId: string | null): Change => ({ do: 'addItems', ids: splitItems(text).slice(0, 50).map(uuid), text, storeId })
 
 export const STOCK_NAMES: [Stock, string][] = [['in', 'In stock'], ['low', 'Running low'], ['out', 'Out']]
 

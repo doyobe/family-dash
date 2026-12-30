@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon'
-import type { Freq, Repeat } from './types.ts'
+import type { CalEvent, Freq, Repeat } from './types.ts'
 
 const UNIT: Record<Freq, 'days' | 'weeks' | 'months' | 'years'> = { DAILY: 'days', WEEKLY: 'weeks', MONTHLY: 'months', YEARLY: 'years' }
 
@@ -51,4 +51,12 @@ export function parseTaskText(text: string, today: string): { title: string; due
   if (word === 'tomorrow') return { title: m[1]!, due: addDays(today, 1) }
   const ahead = (WEEKDAYS.indexOf(word) + 1 - DateTime.fromISO(today, { zone: 'utc' }).weekday + 7) % 7 || 7
   return { title: m[1]!, due: addDays(today, ahead) }
+}
+
+/** Puts events in the order they are shown and marks the ones that overlap for the same person. */
+export function arrange(events: CalEvent[]): CalEvent[] {
+  const timed = events.filter((e) => !e.allDay && e.memberId)
+  const clashes = (a: CalEvent) => timed.some((b) => a !== b && a.memberId === b.memberId && a.start < b.end && b.start < a.end)
+  return events.map((e) => ({ ...e, clash: timed.includes(e) && clashes(e) }))
+    .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start) || a.title.localeCompare(b.title))
 }

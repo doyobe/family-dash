@@ -3,7 +3,10 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import type { CalEvent, Dinner, Note, Today, Weather } from '../../shared/types.ts'
-import { act, api, go, refresh, toast, useToday } from '../api.ts'
+import { go, toast } from '../api.ts'
+import { useToday } from '../data.ts'
+import { save, tap } from '../offline.ts'
+import { uuid } from '../storage.ts'
 import { Check, Danger, Dialog, Field, Form, IconButton, Loading, Panel, clock, day, useNow, useSession } from '../ui.tsx'
 import { EventDialog, EventRow } from './EventDialog.tsx'
 import { DinnerDialog, RecipeView } from './Meals.tsx'
@@ -95,12 +98,9 @@ export function TodayPage() {
 }
 
 function removeCountdown(c: Today['countdowns'][number]) {
-  void act(['home'], () => api('DELETE', `/api/countdowns/${c.id}`)).then((ok) => {
-    if (ok) toastUndo(`Removed ${c.title}`, () => api('POST', '/api/countdowns', { title: c.title, date: c.date, yearly: c.yearly }))
+  void tap({ do: 'removeCountdown', id: c.id, name: c.title }).then((ok) => {
+    if (ok) toast(`Removed ${c.title}`, () => void tap({ do: 'addCountdown', id: uuid(), title: c.title, date: c.date, yearly: c.yearly }))
   })
-}
-function toastUndo(text: string, undo: () => Promise<unknown>) {
-  toast(text, () => void act(['home'], undo))
 }
 
 function WeatherStrip({ weather, zone }: { weather: Weather | null; zone: string }) {
@@ -144,10 +144,9 @@ function NoteDialog({ note, onClose }: { note?: Note; onClose: () => void }) {
   return (
     <Dialog title={note ? 'Edit note' : 'Pin a note'} onClose={onClose}>
       <Form submit={note ? 'Save' : 'Pin note'} onSave={async () => {
-        await api(note ? 'PATCH' : 'POST', note ? `/api/notes/${note.id}` : '/api/notes', { body, adultsOnly, expiresOn: expiresOn || null })
-        refresh('home')
+        await save({ do: note ? 'editNote' : 'addNote', id: note?.id ?? uuid(), note: { body: body.trim(), adultsOnly, expiresOn: expiresOn || null } })
         onClose()
-      }} extra={note && <Danger label="Remove note" confirm="Tap again to remove" onConfirm={() => void act(['home'], () => api('DELETE', `/api/notes/${note.id}`)).then((ok) => { if (ok) onClose() })} />}>
+      }} extra={note && <Danger label="Remove note" confirm="Tap again to remove" onConfirm={() => void tap({ do: 'removeNote', id: note.id }).then((ok) => { if (ok) onClose() })} />}>
         <Field label="Note"><textarea autoFocus required rows={3} maxLength={1000} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
         <Field label="Take down after" hint="Leave empty to keep it until you remove it."><input type="date" value={expiresOn} onChange={(e) => setExpires(e.target.value)} /></Field>
         <Check label="Only adults can see this" checked={adultsOnly} onChange={setAdultsOnly} />
@@ -162,7 +161,7 @@ function CountdownDialog({ onClose }: { onClose: () => void }) {
   const [yearly, setYearly] = useState(false)
   return (
     <Dialog title="Add countdown" onClose={onClose}>
-      <Form submit="Add countdown" onSave={async () => { await api('POST', '/api/countdowns', { title, date, yearly }); refresh('home'); onClose() }}>
+      <Form submit="Add countdown" onSave={async () => { await save({ do: 'addCountdown', id: uuid(), title: title.trim(), date, yearly }); onClose() }}>
         <Field label="What are you counting down to?"><input autoFocus required maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Summer holiday" /></Field>
         <Field label="Date"><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         <Check label="Repeats every year" checked={yearly} onChange={setYearly} />

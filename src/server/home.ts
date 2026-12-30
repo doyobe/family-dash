@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { addDays, daysBetween, nextOccurrence, parseTaskText } from '../shared/dates.ts'
 import type { Countdown, Note, Today } from '../shared/types.ts'
 import { agenda } from './calendar.ts'
-import { type Ctx, HttpError, getSettings, idOf, notFound, today, zDate, zText } from './context.ts'
+import { type Ctx, HttpError, getSettings, idOf, notFound, today, zDate, zNewId, zText } from './context.ts'
 import { flag, newId } from './db.ts'
 import { listDinners } from './meals.ts'
 import { addItems } from './shopping.ts'
@@ -37,8 +37,8 @@ export function registerHome(ctx: Ctx, fetcher: typeof fetch): void {
 
   const zNote = z.object({ body: zText(1000), adultsOnly: z.boolean().default(false), expiresOn: zDate.nullable().default(null) })
   app.post('/api/notes', async (req) => {
-    const body = zNote.parse(req.body)
-    addNote(ctx, body.body, req.session!.memberId, body.adultsOnly, body.expiresOn)
+    const body = zNote.extend({ id: zNewId }).parse(req.body)
+    addNote(ctx, body.body, req.session!.memberId, body.adultsOnly, body.expiresOn, body.id)
     return { ok: true }
   })
   app.patch('/api/notes/:id', async (req) => {
@@ -54,8 +54,8 @@ export function registerHome(ctx: Ctx, fetcher: typeof fetch): void {
   })
 
   app.post('/api/countdowns', async (req) => {
-    const body = z.object({ title: zText(80), date: zDate, yearly: z.boolean().default(false) }).parse(req.body)
-    db.insert('countdowns', { id: newId(), title: body.title, date: body.date, yearly: body.yearly ? 1 : 0 })
+    const body = z.object({ id: zNewId, title: zText(80), date: zDate, yearly: z.boolean().default(false) }).parse(req.body)
+    db.insert('countdowns', { id: body.id, title: body.title, date: body.date, yearly: body.yearly ? 1 : 0 })
     hub.publish('home')
     return { ok: true }
   })
@@ -80,7 +80,7 @@ export function registerHome(ctx: Ctx, fetcher: typeof fetch): void {
   app.post('/api/capture', { config: { access: 'contribute', apiToken: true } }, async (req) => {
     const { text, type } = z.object({ text: zText(2000), type: z.enum(['shopping', 'task', 'note']).default('shopping') }).parse(req.body)
     const { memberId, role } = req.session!
-    if (type === 'shopping') return { message: `Added ${addItems(ctx, text, null, memberId).join(', ')} to the shopping list` }
+    if (type === 'shopping') return { message: `Added ${addItems(ctx, text, null, memberId).map((a) => a.name).join(', ')} to the shopping list` }
     if (role !== 'adult') throw new HttpError(403, 'This profile can only add shopping')
     if (type === 'note') { addNote(ctx, zText(1000).parse(text), memberId); return { message: 'Pinned to the noticeboard' } }
     const { title, due } = parseTaskText(zText().parse(text), today(ctx))
@@ -88,8 +88,8 @@ export function registerHome(ctx: Ctx, fetcher: typeof fetch): void {
     return { message: `Added “${title}” to your to-dos${due ? `, due ${due}` : ''}` }
   })
 
-  function addNote({ db, hub }: Ctx, body: string, memberId: string | null, adultsOnly = false, expiresOn: string | null = null) {
-    db.insert('notes', { id: newId(), body, adults_only: adultsOnly ? 1 : 0, expires_on: expiresOn, created_by: memberId, created_at: now().toISOString() })
+  function addNote({ db, hub }: Ctx, body: string, memberId: string | null, adultsOnly = false, expiresOn: string | null = null, id = newId()) {
+    db.insert('notes', { id, body, adults_only: adultsOnly ? 1 : 0, expires_on: expiresOn, created_by: memberId, created_at: now().toISOString() })
     hub.publish('home')
   }
 }

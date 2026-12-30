@@ -70,6 +70,8 @@ export interface Task {
 }
 export interface Chore {
   id: string; title: string; freq: Freq; interval: number; nextDue: string
+  /** The date the schedule is counted from. */
+  anchor: string
   /** Who takes turns, in order. Empty means anyone. */
   rotation: string[]
   assigneeId: string | null

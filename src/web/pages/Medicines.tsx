@@ -5,7 +5,10 @@ import { addDays } from '../../shared/dates.ts'
 import { hasLimits, ingredientsOf, listOf, nextAllowed, problemWith } from '../../shared/doses.ts'
 import { nameKey } from '../../shared/shopping.ts'
 import type { Dose, Medicine, MedicinesData, Stock } from '../../shared/types.ts'
-import { act, api, refresh, toast, useMedicines, useMembers } from '../api.ts'
+import { act, api, online, refresh, toast, useMembers } from '../api.ts'
+import { useMedicines } from '../data.ts'
+import { save } from '../offline.ts'
+import { uuid } from '../storage.ts'
 import { Check, Danger, Dialog, Field, Form, IconButton, Loading, MemberSelect, Panel, STOCK_NAMES, Who, day, relativeDay, useNow, useSession } from '../ui.tsx'
 
 const HOUR = 3_600_000
@@ -149,6 +152,7 @@ function RemoveDose({ dose }: { dose: Dose }) {
 function DoseDialog({ data, onClose }: { data: MedicinesData; onClose: () => void }) {
   const now = useNow()
   const members = useMembers()
+  const isOnline = online.use()
   const medicines = data.medicines.filter((m) => m.tracked)
   const [memberId, setMember] = useState('')
   const [medicineId, setMedicine] = useState('')
@@ -171,7 +175,7 @@ function DoseDialog({ data, onClose }: { data: MedicinesData; onClose: () => voi
       <Form submit="Record dose" onSave={async () => {
         if (warning && confirmed !== warning) throw new Error('Tick the box to say you have checked, or close this without recording.')
         try {
-          await api('POST', '/api/doses', { medicineId, memberId, dose, at: earlier ? at.toUTC().toISO() : null, confirmed: !!warning })
+          await save({ do: 'addDose', id: uuid(), medicineId, memberId, name: medicine!.name, dose: dose.trim(), at: earlier ? at.toUTC().toISO() : null, confirmed: !!warning })
         } finally { refresh('medicines') }
         toast(`Recorded ${medicine!.name} for ${members.find((m) => m.id === memberId)?.name}`)
         onClose()
@@ -186,6 +190,7 @@ function DoseDialog({ data, onClose }: { data: MedicinesData; onClose: () => voi
         </fieldset>}
         {medicine && memberId && (
           <div className={warning ? 'status warn' : 'status'} role="status">
+            {!isOnline && <p className="late">Not connected, so doses recorded on other devices may be missing. Ask before giving this.</p>}
             {last && <p>Last had {last.name}, {last.dose}, at {when(last.at, now)}.</p>}
             {warning && <p><TriangleAlert aria-hidden /> <b>{problem!.kind === 'gap' ? 'Too close to another dose of' : 'Over the most allowed in 24 hours for'} {listOf(problem!.ingredients)}.</b>{!earlier && ` ${waitUntil(nextAllowed(checked!, given, now.toMillis()), now)}.`}</p>}
             {!warning && (hasLimits(medicine) ? <p>Within the limits you entered: {limitText(medicine)}.</p> : <p>No limits entered for this medicine, so the hub can’t warn you. Check the packet.</p>)}

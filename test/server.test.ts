@@ -134,12 +134,14 @@ test('Google: connects, reads, writes back, and follows changes made on a phone'
 
   // Hub → Google
   const body = { title: 'Pick up cake', allDay: false, start: '2027-03-10T16:00', end: '2027-03-10T16:15' }
-  assert.equal((await adult('POST', '/api/events', { ...body, calendarId: main.id })).status, 200)
+  const asked = '0b8f2f5e-4c58-4a53-9d3c-5a1f1f0f7a11'
+  const { ids } = (await adult('POST', '/api/events', { ...body, id: asked, calendarId: main.id })).body
   assert.equal((await adult('POST', '/api/events', { ...body, calendarId: work.id })).status, 403)
   const made = [...google.events.values()].find((e) => e.summary === 'Pick up cake')
   assert.ok(made)
   assert.deepEqual(await titles(), [['Dentist', '13:00'], ['Pick up cake', '16:00']])
   const event = (await adult('GET', '/api/today')).body.events[1]
+  assert.deepEqual(ids, { [asked]: event.id }, 'a device learns the id the event ended up with')
   await adult('PUT', `/api/events/${event.id}`, { ...body, title: 'Collect cake' })
   assert.equal(made.summary, 'Collect cake')
 

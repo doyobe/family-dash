@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { ingredientsOf, listOf, problemWith } from '../shared/doses.ts'
 import { type Dose, type Medicine, type MedicinesData, STOCK } from '../shared/types.ts'
-import { type Ctx, HttpError, idOf, notFound, zDate, zNotes, zText } from './context.ts'
+import { type Ctx, HttpError, idOf, madeAt, notFound, zDate, zNewId, zNotes, zText } from './context.ts'
 import { type Row, newId } from './db.ts'
 import { addToPharmacy } from './shopping.ts'
 
@@ -82,11 +82,11 @@ export function registerMedicines(ctx: Ctx): void {
 
   app.post('/api/doses', async (req) => {
     const body = z.object({
-      medicineId: z.string(), memberId: z.string(), dose: zText(80), at: z.iso.datetime().nullable().default(null),
+      id: zNewId, medicineId: z.string(), memberId: z.string(), dose: zText(80), at: z.iso.datetime().nullable().default(null),
       /** Set once someone has seen the warning and chosen to go ahead. */
       confirmed: z.boolean().default(false),
     }).parse(req.body)
-    const at = body.at ? new Date(body.at) : now()
+    const at = body.at ? new Date(body.at) : madeAt(ctx, req)
     if (at.getTime() > now().getTime() + 60_000) throw new HttpError(400, 'That time is in the future')
     if (at.toISOString() <= since()) throw new HttpError(400, 'Doses can be added up to 14 days back')
     // Checked here as well as on screen, so two people giving the same dose at once are caught.
@@ -101,7 +101,7 @@ export function registerMedicines(ctx: Ctx): void {
         throw new HttpError(409, `${problem.kind === 'gap' ? 'This is too close to another dose of' : 'This goes over the most allowed in 24 hours for'} ${listOf(problem.ingredients)}. Check the log before giving any more.`)
       }
       db.insert('doses', {
-        id: newId(), member_id: body.memberId, medicine_id: medicine.id, name: medicine.name, ingredients: ingredients.join('\n'), dose: body.dose, at: at.toISOString(),
+        id: body.id, member_id: body.memberId, medicine_id: medicine.id, name: medicine.name, ingredients: ingredients.join('\n'), dose: body.dose, at: at.toISOString(),
         given_by: req.session!.memberId, gap_hours: medicine.gapHours, max_per_day: medicine.maxPerDay,
       })
     })

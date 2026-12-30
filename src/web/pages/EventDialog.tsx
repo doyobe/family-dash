@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { addDays, daysBetween } from '../../shared/dates.ts'
 import type { CalEvent, Freq } from '../../shared/types.ts'
 import { api, refresh, useCalendars, useMembers } from '../api.ts'
+import { save as saveChange } from '../offline.ts'
+import { uuid } from '../storage.ts'
 import { Check, Danger, Dialog, Field, Form, Loading, MemberSelect, Who, clock, colour, day, eventTime, useSession } from '../ui.tsx'
 
 export function EventRow({ event: e, date, past, next, onOpen }: { event: CalEvent; date: string; past?: boolean; next?: boolean; onOpen: () => void }) {
@@ -83,18 +85,21 @@ function Editor({ date, event, onClose }: { date: string; event?: CalEvent; onCl
   }
 
   const finish = async (work: Promise<unknown>) => { await work; refresh('calendar'); onClose() }
-  const remove = (scope: 'one' | 'series') =>
-    api('DELETE', `/api/events/${event!.id}?${new URLSearchParams({ scope, ...(event!.occurrence && { occurrence: event!.occurrence }) })}`)
-  const save = () => {
+  // Moving a whole series, or deleting a Google one, needs the hub to work out which dates that affects.
+  const remove = (scope: 'one' | 'series') => scope === 'one' ? saveChange({ do: 'removeEvent', id: event!.id, name: event!.title, occurrence: event!.occurrence })
+    : api('DELETE', `/api/events/${event!.id}?${new URLSearchParams({ scope, ...(event!.occurrence && { occurrence: event!.occurrence }) })}`)
+  const save = async () => {
     const at = (d: string, t: string) => (form.allDay ? d : `${d}T${t}`)
     const body = {
-      title: form.title, location: form.location, notes: form.notes, allDay: form.allDay,
+      title: form.title.trim(), location: form.location.trim(), notes: form.notes.trim(), allDay: form.allDay,
       start: at(form.startDate, form.startTime), end: at(form.endDate, form.endTime),
       ...(isLocal && { memberId: form.memberId }),
     }
-    if (event) return finish(api('PUT', `/api/events/${event.id}`, { ...body, occurrence: event.occurrence }))
+    if (body.end < body.start) throw new Error('The end is before the start')
+    if (event?.occurrence) return finish(api('PUT', `/api/events/${event.id}`, { ...body, occurrence: event.occurrence }))
+    if (event) return finish(saveChange({ do: 'editEvent', id: event.id, event: body }))
     const rule = REPEATS[form.repeat]
-    return finish(api('POST', '/api/events', { ...body, calendarId: form.calendarId, repeat: rule ? { freq: rule[1], interval: rule[2], until: form.until || null } : null }))
+    return finish(saveChange({ do: 'addEvent', id: uuid(), calendarId: form.calendarId, event: body, repeat: rule ? { freq: rule[1], interval: rule[2], until: form.until || null } : null }))
   }
   const [problem, setProblem] = useState('')
   const tryRemove = (scope: 'one' | 'series') => void finish(remove(scope)).catch((e: Error) => setProblem(e.message))

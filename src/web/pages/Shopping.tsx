@@ -2,8 +2,10 @@ import { Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { AISLES, nameKey } from '../../shared/shopping.ts'
 import type { ShoppingData, ShoppingItem } from '../../shared/types.ts'
-import { act, api, preview, refresh, useMembers, useShopping } from '../api.ts'
-import { Danger, Dialog, Field, Form, IconButton, Loading, Tabs, useSession } from '../ui.tsx'
+import { api, refresh, useMembers } from '../api.ts'
+import { useShopping } from '../data.ts'
+import { save, tap } from '../offline.ts'
+import { Danger, Dialog, Field, Form, IconButton, Loading, Tabs, addItems, useSession } from '../ui.tsx'
 
 export function ShoppingPage() {
   const { data, error } = useShopping()
@@ -21,11 +23,8 @@ export function ShoppingPage() {
   const done = items.filter((i) => i.checked)
   const onList = new Set(open.map((i) => nameKey(i.name)))
   const staples = data.suggestions.filter((s) => s.storeId === store.id && !onList.has(nameKey(s.name)))
-  const add = (value: string) => act(['shopping'], () => api('POST', '/api/shopping', { text: value, storeId: store.id }))
-  const tick = (item: ShoppingItem) => {
-    const undo = preview<ShoppingData>('shopping', (d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, checked: !i.checked } : i)) }))
-    void act(['shopping'], () => api('PATCH', `/api/shopping/${item.id}`, { checked: !item.checked }), undo)
-  }
+  const add = (value: string) => tap(addItems(value, store.id))
+  const tick = (item: ShoppingItem) => void tap({ do: 'editItem', id: item.id, name: item.name, set: { checked: !item.checked } })
   const row = (item: ShoppingItem) => (
     <li key={item.id}>
       <label className={item.checked ? 'tick done' : 'tick'}>
@@ -47,7 +46,7 @@ export function ShoppingPage() {
       </header>
 
       {canTick && (
-        <form className="adder" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void add(text).then((ok) => { if (ok) setText('') }) }}>
+        <form className="adder" onSubmit={(e) => { e.preventDefault(); if (!text.trim()) return; setText(''); void add(text).then((ok) => { if (!ok) setText((now) => now || text) }) }}>
           <input aria-label={`Add to ${store.name}`} placeholder="Add milk, 2x bread…" value={text} onChange={(e) => setText(e.target.value)} list="known" maxLength={2000} enterKeyHint="done" autoComplete="off" />
           <datalist id="known">{data.suggestions.map((s) => <option key={s.name} value={s.name} />)}</datalist>
           <button className="primary">Add</button>
@@ -63,7 +62,7 @@ export function ShoppingPage() {
           })}
           {done.length > 0 && (
             <section className="panel trolley">
-              <header><h2>In the trolley</h2>{canTick && <button onClick={() => void act(['shopping'], () => api('POST', '/api/shopping/clear', { storeId: store.id }))}>Clear ticked</button>}</header>
+              <header><h2>In the trolley</h2>{canTick && <button onClick={() => void tap({ do: 'clearTicked', storeId: store.id, ids: done.map((i) => i.id) })}>Clear ticked</button>}</header>
               <ul className="rows">{done.map(row)}</ul>
             </section>
           )}
@@ -88,10 +87,11 @@ function ItemDialog({ item, onClose }: { item: ShoppingItem; onClose: () => void
   return (
     <Dialog title="Edit item" onClose={onClose}>
       <Form submit="Save" onSave={async () => {
-        await api('PATCH', `/api/shopping/${item.id}`, { name, qty, ...(aisle !== item.aisle && { aisle }) })
-        refresh('shopping')
+        // Only what was altered, so nothing changed on another device meanwhile is put back.
+        const set = { ...(name !== item.name && { name }), ...(qty !== item.qty && { qty }), ...(aisle !== item.aisle && { aisle }) }
+        if (Object.keys(set).length) await save({ do: 'editItem', id: item.id, name: item.name, set })
         onClose()
-      }} extra={<button type="button" className="danger" onClick={() => void act(['shopping'], () => api('DELETE', `/api/shopping/${item.id}`)).then((ok) => { if (ok) onClose() })}>Remove</button>}>
+      }} extra={<button type="button" className="danger" onClick={() => void tap({ do: 'removeItem', id: item.id, name: item.name }).then((ok) => { if (ok) onClose() })}>Remove</button>}>
         <Field label="Item"><input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Quantity"><input maxLength={40} value={qty} onChange={(e) => setQty(e.target.value)} placeholder="2, 500g, a big bag" /></Field>
         <Field label="Aisle" hint="Remembered for next time."><select value={aisle} onChange={(e) => setAisle(e.target.value)}>{AISLES.map((a) => <option key={a}>{a}</option>)}</select></Field>

@@ -1,7 +1,10 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { PLACES, type PantryItem, type Place, type Stock } from '../../shared/types.ts'
-import { act, api, preview, refresh, toast, usePantry } from '../api.ts'
+import { toast } from '../api.ts'
+import { usePantry } from '../data.ts'
+import { tap } from '../offline.ts'
+import { uuid } from '../storage.ts'
 import { IconButton, Loading, Panel, STOCK_NAMES, useSession } from '../ui.tsx'
 
 export const PLACE_NAMES: Record<Place, string> = { fridge: 'Fridge', freezer: 'Freezer', cupboard: 'Cupboard' }
@@ -13,12 +16,13 @@ export function PantryPage() {
   const [place, setPlace] = useState<Place>('freezer')
   if (!data) return <Loading error={error} />
 
-  const setStock = (item: PantryItem, stock: Stock) => void act(['pantry'], async () => {
-    const { listed } = await api<{ listed: boolean }>('PATCH', `/api/pantry/${item.id}`, { stock })
-    if (listed) { refresh('shopping'); toast(`${item.name} added to the shopping list`) }
-  }, preview<PantryItem[]>('pantry', (all) => all.map((p) => (p.id === item.id ? { ...p, stock } : p))))
-  const remove = (item: PantryItem) => void act(['pantry'], () => api('DELETE', `/api/pantry/${item.id}`)).then((ok) => {
-    if (ok) toast(`Removed ${item.name}`, () => void act(['pantry'], () => api('POST', '/api/pantry', { items: [{ name: item.name, place: item.place }] })))
+  const setStock = (item: PantryItem, stock: Stock) => {
+    const buy = item.stock === 'in' && stock !== 'in'
+    void tap({ do: 'setStock', id: item.id, name: item.name, stock, itemId: uuid(), buy }).then((ok) => { if (ok && buy) toast(`${item.name} added to the shopping list`) })
+  }
+  const add = (name: string, place: Place) => tap({ do: 'addPantry', id: uuid(), name, place })
+  const remove = (item: PantryItem) => void tap({ do: 'removePantry', id: item.id, name: item.name }).then((ok) => {
+    if (ok) toast(`Removed ${item.name}`, () => void add(item.name, item.place))
   })
   return (
     <div>
@@ -26,7 +30,9 @@ export function PantryPage() {
       {canTick && (
         <form className="adder" onSubmit={(e) => {
           e.preventDefault()
-          if (name.trim()) void act(['pantry'], () => api('POST', '/api/pantry', { items: [{ name, place }] })).then((ok) => { if (ok) setName('') })
+          if (!name.trim()) return
+          setName('')
+          void add(name.trim(), place).then((ok) => { if (!ok) setName((now) => now || name) })
         }}>
           <input aria-label="What have you got?" placeholder="Beef mince, rice, cheddar…" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} enterKeyHint="done" autoComplete="off" />
           <select aria-label="Where" value={place} onChange={(e) => setPlace(e.target.value as Place)}>{PLACES.map((p) => <option key={p} value={p}>{PLACE_NAMES[p]}</option>)}</select>

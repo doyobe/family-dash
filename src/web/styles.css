@@ -77,6 +77,8 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 4px var(--rim); }
 main { padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(9.5rem + env(safe-area-inset-bottom)); }
 .add { position: fixed; z-index: 2; right: 1rem; bottom: calc(5rem + env(safe-area-inset-bottom)); min-height: 54px; padding-inline: 1.1rem 1.3rem; border-radius: 99px; background: var(--action); border-color: var(--action); color: var(--on-action); box-shadow: 0 4px 14px rgb(13 24 38 / .3); }
 .offline { padding: .6rem .8rem; margin-bottom: 1rem; border-radius: 10px; background: var(--panel); border: 1.5px solid var(--late); }
+.problems { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.problems ul { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .toasts { position: fixed; z-index: 3; inset: auto 1rem calc(9rem + env(safe-area-inset-bottom)); display: grid; justify-items: center; pointer-events: none; }
 .toast { display: flex; align-items: center; gap: 1rem; max-width: 34rem; padding: .7rem 1rem; border-radius: 12px; background: light-dark(#13233f, #e8eef5); color: light-dark(#fff, #13233f); pointer-events: auto; }
 .toast button { min-height: 36px; background: none; border-color: currentColor; }

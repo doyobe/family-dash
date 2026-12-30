@@ -1,6 +1,9 @@
 import { CalendarDays, Ellipsis, House, ListChecks, Package, Pill, Plus, Settings as Cog, ShoppingBasket, UtensilsCrossed, WifiOff } from 'lucide-react'
 import { type MouseEvent, type ReactNode, useEffect, useState } from 'react'
-import { go, listen, online, toastStore, useAuth, usePath } from './api.ts'
+import { DateTime } from 'luxon'
+import { go, listen, online, toastStore, useAuth, useCopy, usePath } from './api.ts'
+import { useToday } from './data.ts'
+import { dismiss, useProblems, useWaiting } from './offline.ts'
 import { QuickAdd } from './QuickAdd.tsx'
 import { Loading, Session, colour, useSession } from './ui.tsx'
 import { Login, Profiles, Setup } from './pages/SignIn.tsx'
@@ -48,11 +51,38 @@ function MorePage() {
   )
 }
 
+/** Says when this device is on its own copy, and what became of changes the hub turned down. */
+function Connection() {
+  const { isAdult, zone } = useSession()
+  useCopy(isAdult)
+  const isOnline = online.use()
+  const { updatedAt } = useToday()
+  const waiting = useWaiting().filter((e) => !e.sent)
+  const problems = useProblems()
+  const count = `${waiting.length} ${waiting.length === 1 ? 'change' : 'changes'}`
+  const stuck = waiting.some((e) => e.tries)
+  const at = DateTime.fromMillis(updatedAt, { zone }).setLocale('en-GB')
+  const time = at.hasSame(DateTime.now().setZone(zone), 'day') ? at.toFormat('HH:mm') : at.toFormat('ccc d LLL, HH:mm')
+  return (
+    <>
+      <div role="status">
+        {!isOnline && <p className="offline"><WifiOff aria-hidden /> Not connected. Showing what was saved at {time}.{waiting.length > 0 && ` ${count} will be sent when you’re back.`}</p>}
+        {isOnline && stuck && <p className="offline">The hub hasn’t accepted {count} yet. Trying again.</p>}
+      </div>
+      {problems.length > 0 && (
+        <div className="offline problems" role="alert">
+          <ul>{problems.map((p) => <li key={p.id}>{p.text}</li>)}</ul>
+          <button onClick={() => dismiss(problems)}>OK</button>
+        </div>
+      )}
+    </>
+  )
+}
+
 export function App() {
   const auth = useAuth()
   const path = usePath()
   const [adding, setAdding] = useState(false)
-  const isOnline = online.use()
   const message = toastStore.use()
   const ready = auth.data?.state === 'ready'
   const me = auth.data?.state === 'ready' ? auth.data.me.id : null
@@ -74,7 +104,7 @@ export function App() {
         <NavLink to="/more" className="small" also={MORE.map((p) => p.path)}><Ellipsis aria-hidden /><span>More</span></NavLink>
       </nav>
       <main>
-        {!isOnline && <p className="offline" role="status"><WifiOff aria-hidden /> Not connected to the hub. This may be out of date.</p>}
+        <Connection />
         <Page />
       </main>
       {member.role !== 'guest' && <button className="add" onClick={() => setAdding(true)} style={colour(member.colour)}><Plus aria-hidden /><span>Quick add</span></button>}

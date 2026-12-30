@@ -1,17 +1,13 @@
 import { ArrowDown, Flag, Pencil, Plus, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import type { Chore, Freq, Subtask, Task, TasksData, Today } from '../../shared/types.ts'
-import { act, api, preview, refresh, toast, useMembers, useTasks } from '../api.ts'
+import type { Chore, Freq, Task } from '../../shared/types.ts'
+import { act, api, refresh, toast, useMembers } from '../api.ts'
+import { useTasks } from '../data.ts'
+import { save, tap } from '../offline.ts'
+import { uuid } from '../storage.ts'
 import { Check, Danger, Dialog, Field, Form, IconButton, Loading, MemberSelect, Panel, Who, colour, day, relativeDay, useNow, useSession } from '../ui.tsx'
 
-const setDone = (task: Task, done: boolean) => {
-  const change = (tasks: Task[]) => tasks.map((t) => (t.id === task.id ? { ...t, doneAt: done ? new Date().toISOString() : null } : t))
-  const undo = [
-    preview<TasksData>('tasks', (d) => ({ ...d, tasks: change(d.tasks) })),
-    preview<Today>('today', (d) => ({ ...d, tasks: change(d.tasks).filter((t) => !t.doneAt) })),
-  ]
-  return act(['tasks'], () => api('POST', `/api/tasks/${task.id}/done`, { done }), ...undo)
-}
+const setDone = (task: Task, done: boolean) => tap({ do: 'tickTask', id: task.id, name: task.title, done })
 
 function Due({ date, today }: { date: string; today: string }) {
   return <span className={date < today ? 'due late' : 'due'}>{relativeDay(date, today)}</span>
@@ -21,17 +17,13 @@ export function TaskRow({ task, today, onEdit }: { task: Task; today: string; on
   const { canTick } = useSession()
   const [open, setOpen] = useState(false)
   const left = task.subtasks.filter((s) => !s.done).length
-  const tickStep = (s: Subtask) => {
-    const change = (tasks: Task[]) => tasks.map((t) => (t.id !== task.id ? t : { ...t, subtasks: t.subtasks.map((x) => (x.id === s.id ? { ...x, done: !s.done } : x)) }))
-    void act(['tasks'], () => api('POST', `/api/subtasks/${s.id}/done`, { done: !s.done }),
-      preview<TasksData>('tasks', (d) => ({ ...d, tasks: change(d.tasks) })), preview<Today>('today', (d) => ({ ...d, tasks: change(d.tasks) })))
-  }
   return (
     <li className="item">
       <label className={task.doneAt ? 'tick done' : 'tick'}>
         <input type="checkbox" checked={!!task.doneAt} disabled={!canTick} onChange={() => {
           const done = !task.doneAt
-          void setDone(task, done).then((ok) => { if (ok && done) toast(`Done: ${task.title}`, () => void setDone(task, false)) })
+          if (done) toast(`Done: ${task.title}`, () => void setDone(task, false))
+          void setDone(task, done)
         }} />
         <span>{task.priority && <Flag className="flag" aria-label="Priority" />}{task.title}
           <span className="meta">{task.due && !task.doneAt && <Due date={task.due} today={today} />}<Who id={task.assigneeId} /></span>
@@ -39,7 +31,7 @@ export function TaskRow({ task, today, onEdit }: { task: Task; today: string; on
       </label>
       {task.subtasks.length > 0 && <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{left ? `${left} of ${task.subtasks.length} steps left` : 'All steps done'}</button>}
       {onEdit && <IconButton label={`Edit ${task.title}`} onClick={onEdit}><Pencil /></IconButton>}
-      {open && <ul className="steps">{task.subtasks.map((s) => <li key={s.id}><label className={s.done ? 'tick done' : 'tick'}><input type="checkbox" checked={s.done} disabled={!canTick} onChange={() => tickStep(s)} /><span>{s.title}</span></label></li>)}</ul>}
+      {open && <ul className="steps">{task.subtasks.map((s) => <li key={s.id}><label className={s.done ? 'tick done' : 'tick'}><input type="checkbox" checked={s.done} disabled={!canTick} onChange={() => void tap({ do: 'tickStep', id: s.id, name: s.title, done: !s.done })} /><span>{s.title}</span></label></li>)}</ul>}
       {open && task.notes && <p className="long">{task.notes}</p>}
     </li>
   )
@@ -50,17 +42,16 @@ const every = (c: Chore) => (c.interval === 1 ? `Every ${UNITS[c.freq][0]}` : `E
 
 export function ChoreRow({ chore, today, onEdit }: { chore: Chore; today: string; onEdit?: () => void }) {
   const { canTick } = useSession()
-  const [ticked, setTicked] = useState(false)
-  const complete = async () => {
-    setTicked(true)
-    const ok = await act(['tasks'], () => api('POST', `/api/chores/${chore.id}/done`, { due: chore.nextDue }))
-    setTicked(false)
-    if (ok) toast(`Done: ${chore.title}`, () => void act(['tasks'], () => api('POST', `/api/chores/${chore.id}/undo`)))
+  // It moves to its next date straight away, so the box itself is never left ticked.
+  const complete = () => {
+    const { id, title: name, nextDue, assigneeId, lastDone } = chore
+    toast(`Done: ${name}`, () => void tap({ do: 'undoChore', id, name, before: { nextDue, assigneeId, lastDone } }))
+    void tap({ do: 'doChore', id, name, due: nextDue })
   }
   return (
     <li className="item">
-      <label className={ticked ? 'tick done' : 'tick'}>
-        <input type="checkbox" checked={ticked} disabled={!canTick || ticked} onChange={() => void complete()} />
+      <label className="tick">
+        <input type="checkbox" checked={false} disabled={!canTick} onChange={complete} />
         <span>{chore.title}<span className="meta"><Due date={chore.nextDue} today={today} /><Who id={chore.assigneeId} /><span>{every(chore)}</span></span></span>
       </label>
       {onEdit && <IconButton label={`Edit ${chore.title}`} onClick={onEdit}><Pencil /></IconButton>}
@@ -117,27 +108,31 @@ function TaskDialog({ task, onClose }: { task?: Task; onClose: () => void }) {
   const [assigneeId, setAssignee] = useState(task ? task.assigneeId : me.id)
   const [due, setDue] = useState(task?.due ?? '')
   const [priority, setPriority] = useState(task?.priority ?? false)
-  const [steps, setSteps] = useState<{ key: string; id?: string; title: string }[]>(() => (task?.subtasks ?? []).map((s) => ({ key: s.id, id: s.id, title: s.title })))
+  const [steps, setSteps] = useState(() => task?.subtasks ?? [])
   return (
     <Dialog title={task ? 'Edit to-do' : 'Add to-do'} onClose={onClose}>
       <Form submit={task ? 'Save' : 'Add to-do'} onSave={async () => {
-        const subtasks = steps.filter((s) => s.title.trim()).map((s) => ({ id: s.id, title: s.title }))
-        await api(task ? 'PATCH' : 'POST', task ? `/api/tasks/${task.id}` : '/api/tasks', { title, notes, assigneeId, due: due || null, priority, subtasks })
-        refresh('tasks')
+        const next = { title: title.trim(), notes: notes.trim(), assigneeId, due: due || null, priority, subtasks: steps.filter((s) => s.title.trim()) }
+        if (!task) await save({ do: 'addTask', id: uuid(), task: next })
+        else {
+          // Only what was altered, so nothing changed on another device meanwhile is put back.
+          const set = Object.fromEntries(Object.entries(next).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(task[key as keyof typeof next])))
+          if (Object.keys(set).length) await save({ do: 'editTask', id: task.id, name: task.title, set })
+        }
         onClose()
-      }} extra={task && <Danger label="Delete" confirm="Tap again to delete" onConfirm={() => void act(['tasks'], () => api('DELETE', `/api/tasks/${task.id}`)).then((ok) => { if (ok) onClose() })} />}>
+      }} extra={task && <Danger label="Delete" confirm="Tap again to delete" onConfirm={() => void tap({ do: 'removeTask', id: task.id, name: task.title }).then((ok) => { if (ok) onClose() })} />}>
         <Field label="What needs doing?"><input autoFocus={!task} required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
         <Field label="Who"><MemberSelect value={assigneeId} onChange={setAssignee} none="Anyone" /></Field>
         <Field label="Due"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
         <Check label="Priority" checked={priority} onChange={setPriority} />
         <fieldset><legend>Steps</legend>
           {steps.map((s, i) => (
-            <div className="line" key={s.key}>
+            <div className="line" key={s.id}>
               <input aria-label={`Step ${i + 1}`} maxLength={200} value={s.title} onChange={(e) => setSteps(steps.map((x) => (x === s ? { ...x, title: e.target.value } : x)))} />
               <IconButton label={`Remove step ${i + 1}`} onClick={() => setSteps(steps.filter((x) => x !== s))}><X /></IconButton>
             </div>
           ))}
-          <button type="button" onClick={() => setSteps([...steps, { key: String(Math.random()), title: '' }])}><Plus aria-hidden />Add step</button>
+          <button type="button" onClick={() => setSteps([...steps, { id: uuid(), title: '', done: false }])}><Plus aria-hidden />Add step</button>
         </fieldset>
         <Field label="Notes"><textarea rows={2} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       </Form>

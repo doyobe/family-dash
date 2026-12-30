@@ -3,7 +3,10 @@ import { useState } from 'react'
 import { addDays } from '../../shared/dates.ts'
 import { parseIngredient, sameItem } from '../../shared/shopping.ts'
 import type { Dinner, PantryItem, Recipe, RecipeDraft } from '../../shared/types.ts'
-import { act, api, refresh, toast, useDinners, useGemini, usePantry, useRecipes } from '../api.ts'
+import { api, refresh, toast, useGemini } from '../api.ts'
+import { useDinners, usePantry, useRecipes } from '../data.ts'
+import { save as saveChange, tap } from '../offline.ts'
+import { uuid } from '../storage.ts'
 import { Danger, Dialog, Field, Form, IconButton, Loading, Panel, day, relativeDay, useNow, useSession } from '../ui.tsx'
 import { ImportDialog, PhotoDialog, PlanDialog } from './Assistant.tsx'
 
@@ -45,7 +48,7 @@ export function MealsPage() {
           {!dinners.data ? <Loading error={dinners.error} /> : (
             <ul className="rows week" aria-busy={dinners.isPlaceholderData}>
               {Array.from({ length: 7 }, (_, i) => addDays(from, i)).map((date) => {
-                const dinner = dinners.data.find((d) => d.date === date)
+                const dinner = dinners.data?.find((d) => d.date === date)
                 const name = date === today || date === addDays(today, 1) ? relativeDay(date, today) : day(date).toFormat('cccc')
                 return (
                   <li key={date} className={date === today ? 'tonight' : ''}>
@@ -94,11 +97,11 @@ export function DinnerDialog({ date, dinner, onClose, onSwap }: { date: string; 
   const match = (name: string) => (dinner?.recipeId && name === dinner.title ? recipes.find((r) => r.id === dinner.recipeId) : undefined)
     ?? recipes.find((r) => r.title.toLowerCase() === name.trim().toLowerCase())
   const recipe = match(title)
-  const save = async (body: object) => { await api('PUT', `/api/dinners/${date}`, body); refresh('home'); onClose() }
+  const save = async (dinner: Pick<Dinner, 'title' | 'prep' | 'recipeUrl' | 'recipeId'>) => { await saveChange({ do: 'setDinner', date, dinner }); onClose() }
   return (
     <Dialog title={date === today ? 'Tonight’s dinner' : `Dinner on ${day(date).toFormat('cccc d LLL')}`} onClose={onClose}>
-      <Form submit="Save" onSave={() => save({ title: recipe?.title ?? title, prep, recipeUrl: recipe ? '' : url, recipeId: recipe?.id ?? null })}
-        extra={dinner && <button type="button" onClick={() => void act(['home'], () => save({ title: '' }))}>Clear dinner</button>}>
+      <Form submit="Save" onSave={() => save({ title: recipe?.title ?? title.trim(), prep: prep.trim(), recipeUrl: recipe ? '' : url, recipeId: recipe?.id ?? null })}
+        extra={dinner && <button type="button" onClick={() => void tap({ do: 'setDinner', date, dinner: { title: '', prep: '', recipeUrl: '', recipeId: null } }).then((ok) => { if (ok) onClose() })}>Clear dinner</button>}>
         {onSwap && <button type="button" onClick={onSwap}><Sparkles aria-hidden />Suggest a swap</button>}
         <Field label="Meal" hint={recipe ? 'Uses your saved recipe.' : 'Pick a saved recipe or type anything.'}>
           <input autoFocus required maxLength={120} value={title} list="recipes" autoComplete="off" placeholder="Fish pie" onChange={(e) => {
@@ -143,10 +146,10 @@ function RecipeDialog({ recipe, draft, onClose }: { recipe?: Recipe; draft?: Rec
   return (
     <Dialog title={recipe ? 'Edit recipe' : draft ? 'Check this recipe' : 'Add recipe'} onClose={onClose}>
       <Form submit={recipe ? 'Save' : 'Add recipe'} onSave={async () => {
-        await api(recipe ? 'PUT' : 'POST', recipe ? `/api/recipes/${recipe.id}` : '/api/recipes', { ...form, ingredients: form.ingredients.split('\n'), minutes: form.minutes ? Number(form.minutes) : null })
-        refresh('meals')
+        const ingredients = form.ingredients.split('\n').map((line) => line.trim()).filter(Boolean)
+        await saveChange({ do: recipe ? 'editRecipe' : 'addRecipe', recipe: { ...form, id: recipe?.id ?? uuid(), title: form.title.trim(), ingredients, minutes: form.minutes ? Number(form.minutes) : null } })
         onClose()
-      }} extra={recipe && <Danger label="Delete" confirm="Tap again to delete" onConfirm={() => void act(['meals'], () => api('DELETE', `/api/recipes/${recipe.id}`)).then((ok) => { if (ok) onClose() })} />}>
+      }} extra={recipe && <Danger label="Delete" confirm="Tap again to delete" onConfirm={() => void tap({ do: 'removeRecipe', id: recipe.id, name: recipe.title }).then((ok) => { if (ok) onClose() })} />}>
         <Field label="Name"><input autoFocus={!recipe} required maxLength={120} {...bind('title')} /></Field>
         <Field label="Ingredients" hint="One on each line. You can paste a whole list."><textarea rows={7} {...bind('ingredients')} placeholder={'500g beef mince\n2 onions, chopped\n1 tin of tomatoes'} /></Field>
         <Field label="Minutes to make"><input type="number" inputMode="numeric" min={1} max={2880} {...bind('minutes')} /></Field>

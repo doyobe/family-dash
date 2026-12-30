@@ -24,6 +24,21 @@ The hub only accepts connections from its own computer until you put HTTPS in fr
 3. Put that address in `.env` as `PUBLIC_URL` (copy `.env.example`) and restart the hub.
 4. Open the address on each device, sign in with the household password and pick a profile. Then use **Add to Home Screen** in the browser's share or main menu.
 
+## Using it away from the hub
+
+Phones and tablets keep a copy, so the app opens and works without a connection. This needs the `https://` address above; over plain `http://` only the hub's own computer can do it.
+
+On an iPhone, open the address in Safari, choose **Share → Add to Home Screen**, then open it from the new icon, sign in and wait a few seconds while still connected. The icon keeps its own copy, separate from Safari's.
+
+- **Works offline:** shopping, to-dos, ticking off chores, pantry, notes, countdowns, planned dinners, recipes, recording doses, and the calendar from about 6 weeks back to 8 weeks ahead.
+- **Needs the hub:** settings, shops, setting up chores and medicines, **Shop for meals**, Gemini, moving a repeating event or deleting its whole series, and signing in or switching profile.
+
+A bar at the top says when you are not connected and how many changes are waiting. They are sent when the app is open and the hub can be reached; iPhones do not let web apps do this in the background. If two people change the same detail, the one that reaches the hub last wins. Anything the hub turns down is shown in the bar.
+
+Doses recorded on other devices cannot be seen while offline, so ask before giving one. A dose recorded offline is always added to the log, with a notice if it turns out to be too close to another.
+
+The copy includes medicines on adult profiles and opens without a PIN, so keep a passcode on the phone. Signing out removes it. Signing out a lost device in **Settings** takes effect when that device next connects.
+
 ## Connect Google Calendar
 
 1. In [Google Cloud Console](https://console.cloud.google.com), create a project and enable the **Google Calendar API**.

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { type ApiToken, CATEGORIES, type CalendarInfo, type Device, type GoogleAccount, MEMBER_COLOURS, type Member, ROLES, type Role } from '../../shared/types.ts'
 import { act, api, client, refresh, toast, useAdmin, useCalendars, useMembers } from '../api.ts'
 import { Check, Danger, Dialog, Field, Form, IconButton, Loading, MemberSelect, Panel, Who, colour, useSession } from '../ui.tsx'
+import { settle } from '../offline.ts'
 import { signInChanged } from './SignIn.tsx'
 
 const reload = () => client.invalidateQueries({ queryKey: ['admin'] })
@@ -21,14 +22,17 @@ export function SettingsPage() {
     toast(GOOGLE_RESULT[result] ?? '')
     history.replaceState(null, '', '/settings')
   }, [])
-  const leave = (path: string) => void act([], () => api('POST', path)).then((ok) => (ok ? signInChanged() : undefined))
+  const leave = async (path: string) => {
+    if (!(await settle())) return toast('Some changes on this device haven’t been sent yet. Connect to the hub first.')
+    if (await act([], () => api('POST', path))) await signInChanged()
+  }
   return (
     <div className="settings">
       <header className="bar">
         <h1>Settings</h1>
         <span>Using as <Who id={me.id} /></span>
-        <button onClick={() => leave('/api/auth/leave-profile')}>Switch profile</button>
-        <button onClick={() => leave('/api/auth/logout')}>Sign out this device</button>
+        <button onClick={() => void leave('/api/auth/leave-profile')}>Switch profile</button>
+        <button onClick={() => void leave('/api/auth/logout')}>Sign out this device</button>
       </header>
       {isAdult ? <div className="columns">
         <Household /><People /><Google /><Devices /><Shortcuts /><Password /><Backups />

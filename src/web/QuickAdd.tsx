@@ -1,7 +1,12 @@
 import { useState } from 'react'
-import { api, refresh, toast, useToday } from './api.ts'
+import { parseTaskText } from '../shared/dates.ts'
+import { parseItem, splitItems } from '../shared/shopping.ts'
+import { toast } from './api.ts'
+import { useToday } from './data.ts'
+import { save } from './offline.ts'
+import { uuid } from './storage.ts'
 import { EventDialog } from './pages/EventDialog.tsx'
-import { Dialog, Field, Form, Tabs, useSession } from './ui.tsx'
+import { Dialog, Field, Form, Tabs, addItems, day, useSession } from './ui.tsx'
 
 type Kind = 'shopping' | 'task' | 'event' | 'note'
 const KINDS = [['shopping', 'Shopping'], ['task', 'To-do'], ['event', 'Event'], ['note', 'Note']] as const
@@ -12,7 +17,7 @@ const HELP: Record<Exclude<Kind, 'event'>, { label: string; hint: string; exampl
 }
 
 export function QuickAdd({ onClose }: { onClose: () => void }) {
-  const { isAdult } = useSession()
+  const { isAdult, me } = useSession()
   const today = useToday().data?.date
   const [kind, setKind] = useState<Kind>('shopping')
   const [text, setText] = useState('')
@@ -22,9 +27,18 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
     <Dialog title="Quick add" onClose={onClose}>
       {isAdult && <Tabs label="What to add" value={kind} options={KINDS} onChange={setKind} />}
       <Form submit="Add" onSave={async () => {
-        const { message } = await api<{ message: string }>('POST', '/api/capture', { type: kind, text })
-        refresh(kind === 'shopping' ? 'shopping' : kind === 'task' ? 'tasks' : 'home')
-        toast(message)
+        if (kind === 'task') {
+          // Worked out now, so "tomorrow" means the day after it was typed even if it is sent later.
+          const { title, due } = parseTaskText(text, today!)
+          await save({ do: 'addTask', id: uuid(), task: { title, due, notes: '', assigneeId: me.id, priority: false, subtasks: [] } })
+          toast(`Added “${title}” to your to-dos${due ? `, due ${day(due).toFormat('cccc d LLLL')}` : ''}`)
+        } else if (kind === 'note') {
+          await save({ do: 'addNote', id: uuid(), note: { body: text.trim(), adultsOnly: false, expiresOn: null } })
+          toast('Pinned to the noticeboard')
+        } else {
+          await save(addItems(text, null))
+          toast(`Added ${splitItems(text).map((t) => parseItem(t).name).join(', ')} to the shopping list`)
+        }
         onClose()
       }}>
         <Field label={help.label} hint={help.hint}>

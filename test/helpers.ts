@@ -16,6 +16,8 @@ export class FakeGoogle {
   #id = 0
   /** What Gemini was sent, and what it answers with next. */
   asked: any[] = []
+  /** Cloudflare Access's public signing keys. */
+  accessKeys: object[] = []
   answer: { status?: number; json?: unknown; raw?: unknown } = {}
 
   put(event: any) {
@@ -27,6 +29,7 @@ export class FakeGoogle {
   fetch = (async (input: any, init: any = {}) => {
     const url = new URL(String(input))
     const method = init.method ?? 'GET'
+    if (url.hostname === 'oak.cloudflareaccess.com' && url.pathname === '/cdn-cgi/access/certs') return json({ keys: this.accessKeys })
     if (url.hostname === 'api.open-meteo.com') return json({}, 500)
     if (url.hostname === 'generativelanguage.googleapis.com') {
       this.asked.push({ headers: init.headers, ...JSON.parse(init.body) })
@@ -60,14 +63,14 @@ export class FakeGoogle {
   }) as typeof fetch
 }
 
-export async function hub(t: TestContext, at = '2027-03-10T09:00:00Z', gemini: { apiKey: string; model: string } | null = { apiKey: 'gemini-key', model: 'test-model' }) {
+export async function hub(t: TestContext, at = '2027-03-10T09:00:00Z', gemini: { apiKey: string; model: string } | null = { apiKey: 'gemini-key', model: 'test-model' }, access: { team: string; audience: string } | null = null) {
   const dataDir = mkdtempSync(join(tmpdir(), 'family-dash-'))
   const google = new FakeGoogle()
   const time = { now: new Date(at) }
   const { app, db, calendar } = await createApp({
     config: {
       host: '127.0.0.1', port: 0, dataDir, publicUrl: 'http://localhost', trustProxy: 'loopback', secretKey: Buffer.alloc(32, 7),
-      gemini,
+      gemini, access,
       google: { clientId: 'id', clientSecret: 'secret', redirectUri: 'http://localhost/api/google/callback' },
     },
     setupCode: 'SETUPCODE1', now: () => time.now, fetcher: google.fetch,

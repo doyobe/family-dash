@@ -35,6 +35,13 @@ async function saveCopy(): Promise<void> {
   await write('saved', 'copy', { at: Date.now(), data } satisfies Saved).catch(() => {})
 }
 
+/** Removes the copy straight away, for signing out. */
+export async function forget(): Promise<void> {
+  clearTimeout(saving)
+  saving = undefined
+  await remove('saved', 'copy').catch(() => {})
+}
+
 /** Runs before the first screen is drawn. */
 export async function startOffline(): Promise<void> {
   const load = async () => {
@@ -192,7 +199,7 @@ async function sendAll(): Promise<void> {
     } catch (error) {
       const status = error instanceof ApiError ? error.status : 0
       // Out of reach, signed out or still busy with it: keep it and try again later.
-      if ([0, 401, 425, 429].includes(status)) return
+      if ([0, 401, 425, 429, 503].includes(status)) return
       if (status >= 500 && (entry.tries ?? 0) < 20) {
         update({ ...entry, tries: (entry.tries ?? 0) + 1 })
         return

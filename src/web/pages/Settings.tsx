@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { type ApiToken, CATEGORIES, type CalendarInfo, type Device, type DisplaySettings, type GoogleAccount, MEMBER_COLOURS, type Member, ROLES, type Role } from '../../shared/types.ts'
 import { act, api, client, go, refresh, toast, useAdmin, useCalendars, useMembers } from '../api.ts'
 import { Check, Danger, Dialog, Field, Form, IconButton, Loading, MemberSelect, Panel, Who, colour, useSession } from '../ui.tsx'
-import { settle } from '../offline.ts'
+import { forget, settle } from '../offline.ts'
 import { signInChanged } from './SignIn.tsx'
 
 const reload = () => client.invalidateQueries({ queryKey: ['admin'] })
@@ -24,7 +24,12 @@ export function SettingsPage() {
   }, [])
   const leave = async (path: string) => {
     if (!(await settle())) return toast('Some changes on this device haven’t been sent yet. Connect to the hub first.')
-    if (await act([], () => api('POST', path))) await signInChanged()
+    let next: string | null | undefined
+    if (!(await act([], async () => { next = (await api<{ next?: string | null }>('POST', path)).next }))) return
+    // Clears this device's copy first, whatever Cloudflare shows after.
+    await forget()
+    if (next) location.href = next
+    else await signInChanged()
   }
   return (
     <div className="settings">
@@ -77,7 +82,7 @@ function People() {
   return (
     <Panel title="People" action={<button onClick={() => setOpen({})}><Plus aria-hidden />Add person</button>}>
       <ul className="rows">{members.map((m) => (
-        <li key={m.id}><span><Who id={m.id} /><small>{m.role}{m.hasPin ? ' · has a PIN' : ''}</small></span>
+        <li key={m.id}><span><Who id={m.id} /><small>{m.role}{m.hasPin ? ' · has a PIN' : ''}{m.email && ` · ${m.email}`}</small></span>
           <IconButton label={`Edit ${m.name}`} onClick={() => setOpen({ member: m })}><Pencil /></IconButton></li>
       ))}</ul>
       {open && <PersonDialog member={open.member} onClose={() => setOpen(null)} />}
@@ -91,19 +96,21 @@ function PersonDialog({ member, onClose }: { member?: Member; onClose: () => voi
   const [name, setName] = useState(member?.name ?? '')
   const [role, setRole] = useState<Role>(member?.role ?? 'child')
   const [picked, setColour] = useState<string>(member?.colour ?? MEMBER_COLOURS.find((c) => !members.some((m) => m.colour === c)) ?? MEMBER_COLOURS[0])
+  const [email, setEmail] = useState(member?.email ?? '')
   const [pin, setPin] = useState('')
   const [dropPin, setDropPin] = useState(false)
   return (
     <Dialog title={member ? `Edit ${member.name}` : 'Add person'} onClose={onClose}>
       <Form submit={member ? 'Save' : 'Add person'} onSave={async () => {
         await api(member ? 'PATCH' : 'POST', member ? `/api/members/${member.id}` : '/api/members', {
-          name, colour: picked, ...(role !== member?.role && { role }), ...(pin ? { pin } : dropPin && role !== 'adult' ? { pin: null } : {}),
+          name, colour: picked, ...(email !== (member?.email ?? '') && { email }), ...(role !== member?.role && { role }), ...(pin ? { pin } : dropPin && role !== 'adult' ? { pin: null } : {}),
         })
         refresh('members')
         onClose()
       }} extra={member && member.id !== me.id && <Danger label="Remove" confirm="Tap again to remove" onConfirm={() => void act(['members', 'tasks', 'calendar'], () => api('DELETE', `/api/members/${member.id}`)).then((ok) => { if (ok) onClose() })} />}>
         <Field label="Name"><input autoFocus={!member} required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Role" hint={ROLE_HELP[role]}><select value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{r[0]!.toUpperCase() + r.slice(1)}</option>)}</select></Field>
+        <Field label="Email" hint="Optional. Signing in to Cloudflare with this email opens this profile, without its PIN."><input type="email" maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" /></Field>
         <fieldset className="swatches"><legend>Colour</legend>
           {MEMBER_COLOURS.map((c, i) => <label key={c} style={colour(c)} title={COLOUR_NAMES[i]}><input type="radio" name="colour" aria-label={COLOUR_NAMES[i]} checked={picked === c} onChange={() => setColour(c)} /></label>)}
         </fieldset>

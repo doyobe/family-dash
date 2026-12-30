@@ -17,16 +17,44 @@ Open http://localhost:3000 and enter the setup code printed in the terminal. The
 
 ## Use it on phones and tablets
 
-The hub only accepts connections from its own computer until you put HTTPS in front of it. [Tailscale](https://tailscale.com) is a simple way to do that without opening your home network to the internet:
+The hub only accepts connections from its own computer until you put HTTPS in front of it. There are two good ways: Tailscale, where each device joins your private network, or [Cloudflare](#sign-in-with-cloudflare), where people sign in with their email at your own web address. Both can run at once.
+
+With [Tailscale](https://tailscale.com):
 
 1. Install Tailscale on the computer and on each phone or tablet, signed in to the same tailnet.
 2. Run `tailscale serve --bg 3000`. It prints an `https://….ts.net` address.
 3. Put that address in `.env` as `PUBLIC_URL` (copy `.env.example`) and restart the hub.
 4. Open the address on each device, sign in with the household password and pick a profile. Then use **Add to Home Screen** in the browser's share or main menu.
 
+## Sign in with Cloudflare
+
+This puts the hub at your own address, such as `hub.example.com`. A Cloudflare Tunnel connects the hub's computer to Cloudflare without opening your router, and Cloudflare Access only lets through the emails you list. The domain has to be on your Cloudflare account.
+
+Do these in order. **Once step 4 is done the address is on the internet, so Access has to be in place first.**
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com), go to **Zero Trust → Integrations → Identity providers** and add **One-time PIN**, which emails people a code. Any other provider that gives Access an email works too.
+2. Go to **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private**. Add your public hostname with the path left empty, and a policy that **allows** only your household's **emails**. Set **Session Duration** to a month, the longest there is. Create it, then edit it and copy the **Application Audience (AUD) Tag** from **Additional settings**.
+3. Put these in `.env` and restart the hub:
+   ```sh
+   PUBLIC_URL=https://hub.example.com
+   CF_ACCESS_TEAM=your-team.cloudflareaccess.com
+   CF_ACCESS_AUD=the-tag-you-copied
+   ```
+4. Go to **Networking → Tunnels → Create a tunnel** and run the command it shows on the hub's computer. Then, under **Routes → Add route → Published application**, choose your hostname with the service URL `http://localhost:3000`, or whichever port the hub uses.
+5. Open the address in a private window. You should see Cloudflare's sign-in page, not the hub.
+
+Then give each person their email in **Settings → People**. Signing in with that email opens their profile, with no household password or PIN. Anyone else you let through picks a profile and needs its PIN.
+
+- The hub checks Cloudflare's signature on every request that arrives through it. If it cannot, it refuses and the server log says why; a wrong team or AUD tag is the usual reason.
+- When a sign-in runs out, the app keeps working on its saved copy and shows a **Sign in** button. Changes wait until then.
+- **Settings → Signed-in devices → Sign out** makes a device ask for the household password again. To shut someone out completely, also take their email out of the Access policy and revoke their sessions there.
+- For a wall display, sign in with an email that is not on anyone's profile if you have one. It needs signing in again when the session ends, and stays a wall display.
+- Google Calendar needs the new `<PUBLIC_URL>/api/google/callback` adding in Google Cloud.
+- Shortcuts cannot sign in to Cloudflare. To use them, edit the application and under **Destinations → Public path overrides** add `/api/capture`, and nothing else. It still needs a key made in the hub.
+
 ## Using it away from the hub
 
-Phones and tablets keep a copy, so the app opens and works without a connection. This needs the `https://` address above; over plain `http://` only the hub's own computer can do it.
+Phones and tablets keep a copy, so the app opens and works without a connection. This needs one of the `https://` addresses above; over plain `http://` only the hub's own computer can do it.
 
 On an iPhone, open the address in Safari, choose **Share → Add to Home Screen**, then open it from the new icon, sign in and wait a few seconds while still connected. The icon keeps its own copy, separate from Safari's.
 

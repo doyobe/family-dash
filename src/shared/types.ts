@@ -17,7 +17,7 @@ export const MEMBER_COLOURS = [
   '#d6453d', '#2f6fde', '#1f8f5f', '#b0409c', '#d97a06', '#0f8a9d', '#7257d6', '#7a6a1f',
 ] as const
 
-export interface Member { id: string; name: string; colour: string; role: Role; hasPin: boolean }
+export interface Member { id: string; name: string; colour: string; role: Role; hasPin: boolean; /** Signs them in through Cloudflare. Sent to adults only. */ email?: string | null }
 
 /** Whoever is using a device: a person, or a wall display, which belongs to nobody. */
 export type Viewer = Omit<Member, 'role'> & { role: Role | 'display' }

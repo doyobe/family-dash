@@ -1,7 +1,7 @@
 import { CalendarDays, Ellipsis, House, ListChecks, Package, Pill, Plus, Settings as Cog, ShoppingBasket, UtensilsCrossed, WifiOff } from 'lucide-react'
 import { type MouseEvent, type ReactNode, useEffect, useState } from 'react'
 import { DateTime } from 'luxon'
-import { go, listen, online, toastStore, useAuth, useCopy, useMembers, usePath } from './api.ts'
+import { go, listen, online, signInAgain, signInEnded, toastStore, useAuth, useCopy, useMembers, usePath } from './api.ts'
 import { useToday } from './data.ts'
 import { dismiss, useProblems, useWaiting } from './offline.ts'
 import { QuickAdd } from './QuickAdd.tsx'
@@ -57,6 +57,7 @@ function Connection() {
   const { isAdult, zone } = useSession()
   useCopy(isAdult)
   const isOnline = online.use()
+  const ended = signInEnded.use()
   const { updatedAt } = useToday()
   const waiting = useWaiting().filter((e) => !e.sent)
   const problems = useProblems()
@@ -67,7 +68,8 @@ function Connection() {
   return (
     <>
       <div role="status">
-        {!isOnline && <p className="offline"><WifiOff aria-hidden /> Not connected. Showing what was saved at {time}.{waiting.length > 0 && ` ${count} will be sent when you’re back.`}</p>}
+        {!isOnline && ended && <div className="offline problems"><span>Your sign-in has run out. Showing what was saved at {time}.{waiting.length > 0 && ` ${count} will be sent once you sign in.`}</span><button onClick={signInAgain}>Sign in</button></div>}
+        {!isOnline && !ended && <p className="offline"><WifiOff aria-hidden /> Not connected. Showing what was saved at {time}.{waiting.length > 0 && ` ${count} will be sent when you’re back.`}</p>}
         {isOnline && stuck && <p className="offline">The hub hasn’t accepted {count} yet. Trying again.</p>}
       </div>
       {problems.length > 0 && (
@@ -89,11 +91,12 @@ export function App() {
   const path = usePath()
   const [adding, setAdding] = useState(false)
   const message = toastStore.use()
+  const ended = signInEnded.use()
   const ready = auth.data?.state === 'ready'
   const me = auth.data?.state === 'ready' ? auth.data.me.id : null
   useEffect(() => (me ? listen() : undefined), [me])
 
-  if (!auth.data) return <main className="gate"><h1>Family Dash</h1><Loading error={auth.error} />{auth.error && <button className="primary" onClick={() => void auth.refetch()}>Try again</button>}</main>
+  if (!auth.data) return <main className="gate"><h1>Family Dash</h1><Loading error={auth.error} />{auth.error && <button className="primary" onClick={() => (ended ? signInAgain() : void auth.refetch())}>{ended ? 'Sign in' : 'Try again'}</button>}</main>
   if (auth.data.state === 'setup') return <Setup />
   if (auth.data.state === 'login') return <Login />
   if (auth.data.state === 'profile') return <Profiles members={auth.data.members} />

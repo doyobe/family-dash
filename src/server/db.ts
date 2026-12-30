@@ -108,6 +108,13 @@ CREATE TABLE changes (id TEXT PRIMARY KEY, member_id TEXT, reply TEXT NOT NULL, 
 `, `
 -- Settings of a wall display, as JSON. Empty on ordinary devices.
 ALTER TABLE sessions ADD COLUMN display TEXT;
+`, `
+-- For signing in with Cloudflare Access: whose email it is, and which email a device signed in with.
+ALTER TABLE members ADD COLUMN email TEXT;
+CREATE UNIQUE INDEX members_email ON members (email) WHERE email IS NOT NULL;
+ALTER TABLE sessions ADD COLUMN email TEXT;
+-- Signed out from elsewhere. Kept, so that Cloudflare does not sign the device straight back in.
+ALTER TABLE sessions ADD COLUMN ended INTEGER NOT NULL DEFAULT 0;
 `]
 
 export type Row = Record<string, any>

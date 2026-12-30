@@ -12,7 +12,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
-  if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return
+  if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/cdn-cgi/')) return
   const path = request.mode === 'navigate' && !/\.\w+$/.test(url.pathname) ? '/' : url.pathname
   event.respondWith(caches.open(VERSION).then((cache) => cache.match(path)).then((found) => found ?? fetch(request)))
 })

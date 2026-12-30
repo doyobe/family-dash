@@ -16,20 +16,30 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   let res: Response
   try {
     res = await fetch(path, {
-      method, signal: AbortSignal.timeout(timeout),
-      headers: { ...headers, 'x-family-dash': '1', ...(body !== undefined && { 'content-type': 'application/json' }) },
+      method, signal: AbortSignal.timeout(timeout), redirect: 'manual',
+      // The second makes Cloudflare answer 401 once its sign-in runs out, where it would otherwise redirect.
+      headers: { ...headers, 'x-family-dash': '1', 'x-requested-with': 'XMLHttpRequest', ...(body !== undefined && { 'content-type': 'application/json' }) },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     })
   } catch {
+    // Plainly out of reach, so signing in would not help yet.
+    if (signInEnded.get()) signInEnded.set(false)
     if (path !== HEALTH) void probe()
     throw new ApiError(0, NO_HUB)
   }
+  if (res.type === 'opaqueredirect' || ([401, 403].includes(res.status) && !res.headers.has('x-family-dash'))) {
+    // Turned away before reaching the hub. Carry on as if offline, but offer to sign in again.
+    if (!signInEnded.get()) signInEnded.set(true)
+    if (path !== HEALTH) void probe()
+    throw new ApiError(0, 'Your sign-in has run out. Sign in again to carry on.')
+  }
   const data = await res.json().catch(() => null)
-  // Tailscale answers for the hub while it is switched off or restarting.
+  // Cloudflare or Tailscale answers for the hub while it is switched off or restarting.
   if (res.status >= 502 && !data?.error) {
     if (path !== HEALTH) void probe()
     throw new ApiError(0, NO_HUB)
   }
+  if (signInEnded.get()) signInEnded.set(false)
   if (res.ok) return data as T
   // Signed out elsewhere, or the profile changed: let the app show the right screen.
   if (res.status === 401) void client.invalidateQueries({ queryKey: ['auth'] })
@@ -142,6 +152,10 @@ export function toast(text: string, undo?: () => void): void {
 // ---- The connection to the hub
 
 export const online = store(true)
+/** Cloudflare wants a new sign-in before it lets this device through. */
+export const signInEnded = store(false)
+/** A real page load, which Cloudflare can interrupt with its sign-in screen. */
+export const signInAgain = () => { location.href = '/api/signin' }
 const setOnline = (yes: boolean) => { if (online.get() !== yes) online.set(yes) }
 let probing: Promise<void> | undefined
 let reconnect = () => {}
@@ -155,7 +169,7 @@ export function probe(): Promise<void> {
         setOnline(true)
         reconnect()
         return
-      } catch { if (online.get() && navigator.onLine && attempt === 0) await new Promise((r) => setTimeout(r, 1500)) }
+      } catch { if (online.get() && navigator.onLine && attempt === 0 && !signInEnded.get()) await new Promise((r) => setTimeout(r, 1500)) }
     }
     setOnline(false)
   })().finally(() => { probing = undefined })

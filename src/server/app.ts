@@ -49,11 +49,12 @@ export async function createApp({ config, setupCode, now = () => new Date(), fet
       'content-security-policy': CSP, 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY',
       'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(), microphone=(), geolocation=()',
     })
-    if (req.url.startsWith('/api/')) reply.header('cache-control', 'no-store')
+    // The name lets devices tell the hub's own answers from Cloudflare's.
+    if (req.url.startsWith('/api/')) reply.headers({ 'cache-control': 'no-store', 'x-family-dash': '1' })
   })
 
   await app.register(cookie)
-  registerAuth(ctx, setupCode)
+  registerAuth(ctx, setupCode, fetcher)
   registerChanges(ctx)
   registerCalendar(ctx)
   registerShopping(ctx)
